@@ -169,7 +169,7 @@ export const DisasterMode: React.FC = () => {
     try {
       const active = !disasterMode;
       await fetch(
-        `http://localhost:8000/api/v1/simulation/disaster-mode?active=${active}&disaster_type=${selectedDisaster}`,
+        `/api/v1/simulation/disaster-mode?active=${active}&disaster_type=${selectedDisaster}`,
         { method: 'POST', headers: { Authorization: `Bearer ${token}` } }
       );
     } catch (e) { console.error(e); }

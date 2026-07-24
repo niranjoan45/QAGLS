@@ -22,7 +22,7 @@ async def create_order(order_in: OrderCreate, current_user: dict = Depends(get_c
     warehouse = await db["warehouses"].find_one({"status": "Active"})
     depot_loc = warehouse["location"] if warehouse else {"latitude": 37.7749, "longitude": -122.4194}
     
-    dist = calculate_distance(depot_loc, order_in.customerLocation)
+    dist = calculate_distance(depot_loc, order_in.customerLocation.dict())
     
     # Use AI service to predict initial ETA
     traffic_risk, _ = ai_service.predict_traffic(datetime.utcnow().hour, 0.1, False, dist)

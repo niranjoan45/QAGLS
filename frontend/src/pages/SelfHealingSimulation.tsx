@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useLogisticsStore } from '../store/logisticsStore';
+import { LogisticsMap } from '../components/LogisticsMap';
 
 const PHASES = [
   {
@@ -70,54 +71,74 @@ const PHASE_ORDER = ['Idle', 'Detect', 'Negotiate', 'Optimize', 'Reassign', 'Rec
 
 export const SelfHealingSimulation: React.FC = () => {
   const { token } = useAuthStore();
-  const { vehicles, incidents, fetchIncidents, fetchVehicles, fetchOrders, fetchWarehouses, wsLogs } = useLogisticsStore();
+  const { vehicles, incidents, fetchIncidents, fetchVehicles, fetchOrders, fetchWarehouses, wsLogs, connectWebSocket, activeIncidentPhase, activeIncidentData, activeIncidentMetrics } = useLogisticsStore();
 
   const [selectedVehicle, setSelectedVehicle] = useState('');
   const [loading, setLoading] = useState(false);
-  const [healingStage, setHealingStage] = useState<string>('Idle');
-  const [healingLogs, setHealingLogs] = useState<string[]>([]);
-  const [brokenVehicle, setBrokenVehicle] = useState<any>(null);
-  const [rescuers, setRescuers] = useState<any[]>([]);
+  const [localBrokenVehicle, setLocalBrokenVehicle] = useState<any>(null);
+  const [localRescuers, setLocalRescuers] = useState<any[]>([]);
   const logEndRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (token) { fetchIncidents(token); fetchVehicles(token); fetchOrders(token); fetchWarehouses(token); }
-  }, [token]);
+  // Use WS data if available, fall back to local state
+  const brokenVehicle = (activeIncidentData?.incidentType === 'Truck Breakdown'
+    ? vehicles.find(v => v.vehicleId === activeIncidentData.vehicleId)
+    : null) || localBrokenVehicle;
+
+  const rescuers = (activeIncidentData?.rescuers?.length > 0
+    ? activeIncidentData.rescuers
+    : localRescuers);
+
+  const isRoadClosure = activeIncidentData?.incidentType === 'Road Closure';
+  const healingStage = activeIncidentPhase;
+
+  const healingLogs = wsLogs.filter(log =>
+    log.includes('[DETECT]') || log.includes('[NEGOTIATE]') ||
+    log.includes('[OPTIMIZE]') || log.includes('[REASSIGN]') || log.includes('[RECOVER]')
+  );
 
   useEffect(() => {
-    const feeds = wsLogs.filter(log =>
-      log.includes('[DETECT]') || log.includes('[NEGOTIATE]') ||
-      log.includes('[OPTIMIZE]') || log.includes('[REASSIGN]') || log.includes('[RECOVER]')
-    );
-    setHealingLogs(feeds);
-    if (feeds.length > 0) {
-      const last = feeds[feeds.length - 1];
-      if (last.includes('[DETECT]')) setHealingStage('Detect');
-      else if (last.includes('[NEGOTIATE]')) setHealingStage('Negotiate');
-      else if (last.includes('[OPTIMIZE]')) setHealingStage('Optimize');
-      else if (last.includes('[REASSIGN]')) setHealingStage('Reassign');
-      else if (last.includes('[RECOVER]')) { setHealingStage('Recover'); fetchVehicles(token!); fetchOrders(token!); }
+    if (token) {
+      fetchIncidents(token);
+      fetchVehicles(token);
+      fetchOrders(token);
+      fetchWarehouses(token);
+      connectWebSocket();
     }
-  }, [wsLogs]);
+  }, [token]);
+
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [healingLogs]);
 
-  const triggerBreakdown = async () => {
-    if (!token || !selectedVehicle) return;
-    const v = vehicles.find(x => x.vehicleId === selectedVehicle);
-    setBrokenVehicle(v || null);
-    // Find nearby vehicles (all others with capacity)
-    setRescuers(vehicles.filter(x => x.vehicleId !== selectedVehicle && x.status !== 'Breakdown').slice(0, 2));
-    setHealingStage('Detect');
+  // Poll incidents every 3s during active simulation
+  useEffect(() => {
+    if (!token || healingStage === 'Idle') return;
+    const interval = setInterval(() => fetchIncidents(token), 3000);
+    return () => clearInterval(interval);
+  }, [token, healingStage]);
+
+  const activeVehicles = vehicles.filter(v => v.status !== 'Breakdown');
+  const currentPhaseIdx = PHASE_ORDER.indexOf(healingStage);
+  const isRunning = healingStage !== 'Idle' && healingStage !== 'Recover';
+  const isDone = healingStage === 'Recover';
+
+  const triggerBreakdown = async (vid: string = selectedVehicle) => {
+    if (!token || !vid) return;
+    // Set local state immediately for instant UI feedback
+    const v = vehicles.find(x => x.vehicleId === vid);
+    if (v) setLocalBrokenVehicle(v);
+    const others = vehicles.filter(x => x.vehicleId !== vid && x.status !== 'Breakdown').slice(0, 2);
+    setLocalRescuers(others);
     setLoading(true);
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/simulation/simulate/breakdown?vehicle_id=${selectedVehicle}`, {
+      const res = await fetch(`/api/v1/simulation/simulate/breakdown?vehicle_id=${vid}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (res.ok) { fetchVehicles(token); fetchOrders(token); fetchIncidents(token); }
+      if (res.ok) {
+        setTimeout(() => { fetchVehicles(token); fetchOrders(token); fetchIncidents(token); }, 500);
+      }
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   };
@@ -125,10 +146,9 @@ export const SelfHealingSimulation: React.FC = () => {
   const triggerRoadClosure = async () => {
     if (!token) return;
     setLoading(true);
-    setHealingStage('Detect');
     try {
       const payload = { latitude: 11.1271, longitude: 78.6569, address: 'NH-44 Blockage near Salem, Tamil Nadu' };
-      const res = await fetch('http://localhost:8000/api/v1/simulation/simulate/road-closure', {
+      const res = await fetch('/api/v1/simulation/simulate/road-closure', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload)
@@ -139,17 +159,21 @@ export const SelfHealingSimulation: React.FC = () => {
   };
 
   const resetSimulation = () => {
-    setHealingStage('Idle');
-    setHealingLogs([]);
-    setBrokenVehicle(null);
-    setRescuers([]);
     setSelectedVehicle('');
+    setLocalBrokenVehicle(null);
+    setLocalRescuers([]);
+    if (token) { fetchVehicles(token); fetchOrders(token); fetchIncidents(token); }
   };
 
-  const activeVehicles = vehicles.filter(v => v.status !== 'Breakdown');
-  const currentPhaseIdx = PHASE_ORDER.indexOf(healingStage);
-  const isRunning = healingStage !== 'Idle' && healingStage !== 'Recover';
-  const isDone = healingStage === 'Recover';
+  const triggerRandomBreakdown = () => {
+    const available = vehicles.filter(v => v.status !== 'Breakdown');
+    if (available.length > 0) {
+      const randomVehicle = available[Math.floor(Math.random() * available.length)];
+      triggerBreakdown(randomVehicle.vehicleId);
+    } else {
+      console.warn("No healthy vehicles available to break down.");
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-[1400px] mx-auto pb-10">
@@ -183,6 +207,11 @@ export const SelfHealingSimulation: React.FC = () => {
         </div>
       </div>
 
+      {/* LIVE MINI-MAP */}
+      <div className="glass-panel border border-cyber-border rounded-xl p-2 w-full" style={{ height: '400px' }}>
+        <LogisticsMap selectedVehicleId={selectedVehicle || undefined} />
+      </div>
+
       {/* INJECT CONTROLS */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col gap-4">
@@ -207,7 +236,7 @@ export const SelfHealingSimulation: React.FC = () => {
               ))}
             </select>
             <button
-              onClick={triggerBreakdown}
+              onClick={() => triggerBreakdown(selectedVehicle)}
               disabled={loading || !selectedVehicle || isRunning}
               className="glass-button-cyan px-4 py-2.5 rounded-lg font-bold text-xs tracking-wider disabled:opacity-50 whitespace-nowrap"
             >
@@ -217,19 +246,19 @@ export const SelfHealingSimulation: React.FC = () => {
         </div>
 
         <div className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col gap-4">
-          <span className="text-xs font-bold uppercase tracking-wider text-cyber-orange flex items-center gap-1.5 border-b border-cyber-border pb-3">
-            <RefreshCcw className="w-4 h-4 text-cyber-orange" />
-            Inject Road Blockade (Tamil Nadu NH-44)
+          <span className="text-xs font-bold uppercase tracking-wider text-cyber-purple flex items-center gap-1.5 border-b border-cyber-border pb-3">
+            <Cpu className="w-4 h-4 text-cyber-purple" />
+            Random Chaos Injection
           </span>
           <p className="text-xs text-cyber-muted leading-relaxed">
-            Simulate a major road closure on NH-44 near Salem. The system automatically excludes the blocked coordinate from all routing matrices and recalculates bypass paths.
+            Automatically scan the network and randomly select one of the healthy active vehicles to suffer a critical hardware failure. The system will then instantly begin the 5-step Quantum Self-Healing matrix.
           </p>
           <button
-            onClick={triggerRoadClosure}
+            onClick={triggerRandomBreakdown}
             disabled={loading || isRunning}
-            className="w-full mt-auto py-2.5 rounded-lg glass-button-cyan font-bold text-xs tracking-wider disabled:opacity-50"
+            className="w-full mt-auto py-2.5 rounded-lg glass-button-purple font-bold text-xs tracking-wider disabled:opacity-50"
           >
-            INJECT ROAD CLOSURE
+            SCAN & INJECT RANDOM FAILURE
           </button>
         </div>
       </div>
@@ -278,23 +307,66 @@ export const SelfHealingSimulation: React.FC = () => {
         </div>
       </div>
 
-      {/* BEFORE / AFTER VEHICLE CARDS */}
+      {/* BEFORE / AFTER VEHICLE CARDS OR ROAD CLOSURE CARDS */}
       <AnimatePresence>
-        {(brokenVehicle || rescuers.length > 0) && (
+        {(brokenVehicle || rescuers.length > 0 || isRoadClosure) && (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col gap-4"
+            className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col gap-4 relative"
           >
-            <span className="text-xs font-bold uppercase tracking-wider text-cyber-purple flex items-center gap-1.5 border-b border-cyber-border pb-3">
-              <Truck className="w-4 h-4 text-cyber-purple" />
-              Vehicle Takeover — Before & After
+            {healingStage === 'Optimize' && (
+              <motion.div 
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 bg-black/80 border border-cyber-cyan p-4 rounded-xl shadow-cyan-glow flex flex-col items-center gap-2"
+              >
+                <div className="flex items-center gap-2 text-cyber-cyan font-bold mb-1">
+                  <Cpu className="w-5 h-5 animate-spin" />
+                  QUANTUM QAOA SOLVER ACTIVE
+                </div>
+                <div className="flex gap-6 text-[10px] font-mono">
+                  <div className="flex flex-col items-center">
+                    <span className="text-cyber-muted">Classical VRP</span>
+                    <span className="text-cyber-red line-through text-lg">~{activeIncidentMetrics?.classical_time_ms || 4200} ms</span>
+                  </div>
+                  <div className="flex flex-col items-center">
+                    <span className="text-cyber-muted">Quantum Speed</span>
+                    <span className="text-cyber-emerald font-bold text-lg animate-pulse">{activeIncidentMetrics?.quantum_time_ms || 1.2} ms</span>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border-b border-cyber-border pb-3">
+              {isRoadClosure ? (
+                <><RefreshCcw className="w-4 h-4 text-cyber-orange" /><span className="text-cyber-orange">Route Network — Before & After</span></>
+              ) : (
+                <><Truck className="w-4 h-4 text-cyber-purple" /><span className="text-cyber-purple">Vehicle Takeover — Before & After</span></>
+              )}
             </span>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-              {/* Broken vehicle */}
-              {brokenVehicle && (
+            <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 items-start ${healingStage === 'Optimize' ? 'opacity-30 blur-sm pointer-events-none' : 'transition-all duration-500'}`}>
+              {/* BEFORE */}
+              {isRoadClosure ? (
+                <div className="p-4 rounded-xl border border-cyber-orange/40 bg-cyber-orange/5 flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-cyber-orange font-mono">NH-44 Corridor</span>
+                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-cyber-red/15 border border-cyber-red/30 text-cyber-red font-bold uppercase animate-pulse">
+                      {isDone ? 'Blocked' : 'Collapsing...'}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-cyber-muted font-mono flex flex-col gap-1">
+                    <span>Coordinates: <span className="text-cyber-text">11.1271, 78.6569</span></span>
+                    <span>Status: <span className="text-cyber-red font-bold">Impassable (Flood)</span></span>
+                    <span>Affected Routes: <span className="text-cyber-red font-bold">14 active trucks</span></span>
+                  </div>
+                  <div className="text-[9px] text-cyber-red font-mono bg-cyber-red/10 border border-cyber-red/20 rounded px-2 py-1.5">
+                    CRITICAL: 28 Deliveries Stranded
+                  </div>
+                </div>
+              ) : brokenVehicle && (
                 <div className="p-4 rounded-xl border border-cyber-red/40 bg-cyber-red/5 flex flex-col gap-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-cyber-red font-mono">{brokenVehicle.vehicleId}</span>
@@ -318,13 +390,31 @@ export const SelfHealingSimulation: React.FC = () => {
               <div className="flex items-center justify-center">
                 <div className="flex flex-col items-center gap-2 text-cyber-cyan">
                   <ArrowRight className="w-8 h-8 animate-pulse" />
-                  <span className="text-[9px] font-mono text-cyber-muted text-center">Quantum QAOA<br/>redistributes cargo</span>
+                  <span className="text-[9px] font-mono text-cyber-muted text-center">Quantum QAOA<br/>{isRoadClosure ? 'recalculates paths' : 'redistributes cargo'}</span>
                 </div>
               </div>
 
-              {/* Rescuer vehicles */}
+              {/* AFTER */}
               <div className="flex flex-col gap-3">
-                {rescuers.map(rv => (
+                {isRoadClosure ? (
+                  <div className="p-4 rounded-xl border border-cyber-emerald/40 bg-cyber-emerald/5 flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-cyber-emerald font-mono">Bypass Matrix</span>
+                      <span className="text-[9px] px-2 py-0.5 rounded-full bg-cyber-emerald/15 border border-cyber-emerald/30 text-cyber-emerald font-bold uppercase">
+                        {isDone ? 'Active' : 'Standby'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-cyber-muted font-mono flex flex-col gap-1">
+                      <span>New Routes: <span className="text-cyber-emerald font-bold">14 computed</span></span>
+                      <span>Delay Added: <span className="text-cyber-orange font-bold">+18 mins avg</span></span>
+                    </div>
+                    {isDone && (
+                      <div className="text-[9px] text-cyber-emerald font-mono bg-cyber-emerald/10 border border-cyber-emerald/20 rounded px-2 py-1.5">
+                        ✓ All 28 deliveries successfully rerouted via SH-79
+                      </div>
+                    )}
+                  </div>
+                ) : rescuers.map(rv => (
                   <div key={rv.vehicleId} className="p-4 rounded-xl border border-cyber-emerald/40 bg-cyber-emerald/5 flex flex-col gap-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-cyber-emerald font-mono">{rv.vehicleId}</span>

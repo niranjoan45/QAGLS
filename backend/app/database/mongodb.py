@@ -56,12 +56,7 @@ class MockCollection:
 
     async def find_one(self, filter_query):
         for doc in self.store.values():
-            match = True
-            for k, v in filter_query.items():
-                if doc.get(k) != v:
-                    match = False
-                    break
-            if match:
+            if self._matches(doc, filter_query):
                 return doc
         return None
 
@@ -70,14 +65,32 @@ class MockCollection:
             return MockCursor(list(self.store.values()))
         results = []
         for doc in self.store.values():
-            match = True
-            for k, v in filter_query.items():
-                if doc.get(k) != v:
-                    match = False
-                    break
-            if match:
+            if self._matches(doc, filter_query):
                 results.append(doc)
         return MockCursor(results)
+
+    def _matches(self, doc, filter_query):
+        for k, v in filter_query.items():
+            if k == "$or":
+                if not any(self._matches(doc, clause) for clause in v):
+                    return False
+            elif isinstance(v, dict):
+                doc_val = doc.get(k)
+                for op, operand in v.items():
+                    if op == "$ne" and doc_val == operand:
+                        return False
+                    elif op == "$in" and doc_val not in operand:
+                        return False
+                    elif op == "$nin" and doc_val in operand:
+                        return False
+                    elif op == "$gt" and not (doc_val is not None and doc_val > operand):
+                        return False
+                    elif op == "$lt" and not (doc_val is not None and doc_val < operand):
+                        return False
+            else:
+                if doc.get(k) != v:
+                    return False
+        return True
 
     async def update_one(self, filter_query, update_query, upsert=False):
         doc = await self.find_one(filter_query)
@@ -93,6 +106,13 @@ class MockCollection:
             
         if "$set" in update_query:
             doc.update(update_query["$set"])
+        return True
+
+    async def update_many(self, filter_query, update_query):
+        for doc in self.store.values():
+            if self._matches(doc, filter_query):
+                if "$set" in update_query:
+                    doc.update(update_query["$set"])
         return True
 
     async def delete_one(self, filter_query):
@@ -117,8 +137,7 @@ class MockCollection:
         return True
 
     async def count_documents(self, filter_query):
-        cursor = self.find(filter_query)
-        return len(cursor.data)
+        return sum(1 for doc in self.store.values() if self._matches(doc, filter_query))
 
 class MockDatabase:
     def __init__(self):

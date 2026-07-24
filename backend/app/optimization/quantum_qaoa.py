@@ -29,10 +29,10 @@ class QUBOGenerator:
         """
         Creates the QUBO Q-matrix of size (num_vars x num_vars).
         H = x^T * Q * x
-        We include:
-        1. Distance cost (minimize travel distance)
-        2. Uniqueness penalty (each order must be assigned to exactly one vehicle)
-        3. Capacity penalty (vehicles should not exceed weight capacity)
+        Multi-objective terms:
+        1. Distance cost + Fuel proxy + CO2 proxy + Delivery time proxy + Priority cost
+        2. Uniqueness penalty (each order assigned to exactly one vehicle)
+        3. Capacity penalty (vehicles must not exceed weight capacity)
         """
         N = self.num_vars
         Q = np.zeros((N, N))
@@ -41,15 +41,23 @@ class QUBOGenerator:
         P_uniqueness = 150.0
         P_capacity = 100.0
         
-        # 1. Distance cost: minimize distance from depot -> customer -> depot
+        # Multi-objective cost: distance + fuel + CO2 + delivery time + customer priority
+        priority_map = {"Emergency": 4, "High": 3, "Medium": 2, "Low": 1}
         for i in range(self.num_orders):
             loc_i = self.orders[i]["customerLocation"]
             dist_depot_i = calculate_distance(self.depot, loc_i)
-            
+            weight_i = self.orders[i]["packageDetails"]["weight"]
+            priority_i = priority_map.get(self.orders[i].get("priority", "Medium"), 2)
+
+            fuel_proxy   = dist_depot_i * (1.0 + weight_i / 500.0) * 0.08
+            co2_proxy    = fuel_proxy * 0.05
+            time_proxy   = (dist_depot_i / 50.0) * 0.06
+            # High-priority orders get lower cost (rewarded with earlier assignment)
+            priority_cost = (5 - priority_i) * 0.04
+
             for v in range(self.num_vehicles):
                 idx = self.get_var_index(i, v)
-                # Linear term (diagonal of QUBO)
-                Q[idx, idx] += dist_depot_i * 0.1  # scaling factor
+                Q[idx, idx] += dist_depot_i * 0.1 + fuel_proxy + co2_proxy + time_proxy + priority_cost
 
             for j in range(i + 1, self.num_orders):
                 loc_j = self.orders[j]["customerLocation"]
@@ -57,8 +65,6 @@ class QUBOGenerator:
                 for v in range(self.num_vehicles):
                     idx_i = self.get_var_index(i, v)
                     idx_j = self.get_var_index(j, v)
-                    # Quadratic term (interactions)
-                    # If they share the same vehicle, we gain a benefit if they are close
                     Q[idx_i, idx_j] += dist_i_j * 0.05
                     Q[idx_j, idx_i] += dist_i_j * 0.05
 
@@ -377,5 +383,42 @@ class QuantumCVRPSolver:
             "fuel": round(total_fuel, 2),
             "carbon": round(total_carbon, 2),
             "executionTime": round(execution_time_ms, 2),
-            "improvement": simulated_gain
+            "improvement": simulated_gain,
+            "explanation": self._build_explanation(final_sequences, order_dict, depot)
         }
+
+    def _build_explanation(self, sequences: Dict, order_dict: Dict, depot: Dict) -> Dict[str, Any]:
+        """Builds XAI explanation: why each vehicle was assigned each order."""
+        explanations = {}
+        priority_map = {"Emergency": 4, "High": 3, "Medium": 2, "Low": 1}
+        for vid, oids in sequences.items():
+            vehicle = next((v for v in self.vehicles if v["vehicleId"] == vid), None)
+            if not vehicle or not oids:
+                continue
+            order_reasons = []
+            for oid in oids:
+                o = order_dict.get(oid)
+                if not o:
+                    continue
+                dist = round(calculate_distance(depot, o["customerLocation"]), 2)
+                priority = o.get("priority", "Medium")
+                weight = o["packageDetails"]["weight"]
+                reasons = []
+                if priority_map.get(priority, 2) >= 3:
+                    reasons.append(f"High-priority order ({priority}) — dispatched first")
+                if dist < 50:
+                    reasons.append(f"Nearest depot proximity ({dist} km)")
+                else:
+                    reasons.append(f"Route distance: {dist} km")
+                if vehicle.get("isEV"):
+                    reasons.append("Assigned to EV — zero CO₂ emission")
+                cap_used = round((weight / vehicle["capacity"]) * 100, 1)
+                reasons.append(f"Capacity utilisation: {cap_used}% of {vehicle['capacity']} kg")
+                order_reasons.append({"orderId": oid, "customerName": o.get("customerName", ""), "reasons": reasons})
+            explanations[vid] = {
+                "driverName": vehicle.get("driverName", vid),
+                "isEV": vehicle.get("isEV", True),
+                "capacity": vehicle["capacity"],
+                "orders": order_reasons
+            }
+        return explanations

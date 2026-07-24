@@ -291,6 +291,28 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({ selectedVehicleId })
     <div className="relative w-full h-full rounded-xl overflow-hidden shadow-glass border border-cyber-border dark-leaflet-map">
       <div ref={mapRef} className="w-full h-full" style={{ minHeight: '400px' }} />
 
+      {/* Live vehicle counter HUD */}
+      <div className="absolute top-4 right-4 z-[1000] glass-panel border border-cyber-border px-3 py-2 rounded-lg text-[10px] font-mono flex flex-col gap-1 pointer-events-none">
+        <span className="text-cyber-muted uppercase tracking-wider text-[9px] font-bold">Live Fleet</span>
+        <div className="flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-cyber-cyan animate-ping" />
+          <span className="text-cyber-cyan font-bold">{vehicles.filter(v => v.status === 'En Route').length} En Route</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-cyber-muted" />
+          <span className="text-cyber-muted">{vehicles.filter(v => v.status === 'Idle').length} Idle</span>
+        </div>
+        {vehicles.filter(v => v.status === 'Breakdown').length > 0 && (
+          <div className="flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-cyber-red animate-pulse" />
+            <span className="text-cyber-red font-bold">{vehicles.filter(v => v.status === 'Breakdown').length} Breakdown</span>
+          </div>
+        )}
+        <div className="border-t border-white/10 pt-1 mt-0.5 text-cyber-muted">
+          {orders.filter(o => o.status !== 'Delivered').length} active orders
+        </div>
+      </div>
+
       {/* Legend HUD */}
       <div className="absolute top-4 left-4 z-[1000] glass-panel border border-cyber-border px-3 py-2 rounded-lg text-[10px] font-mono flex flex-col gap-1 pointer-events-none">
         <div className="flex items-center gap-2">

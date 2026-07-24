@@ -32,19 +32,30 @@ export const KPISection: React.FC = () => {
     const online = vehicles.filter(v => v.status !== 'Breakdown').length;
     // 3. Deliveries today (status Delivered)
     const delivered = orders.filter(o => o.status === 'Delivered').length;
-    
-    // 4. Calculate Quantum Gain & Fuel Saved from history
-    let avgGain = 11.2;
-    if (runs.length > 0) {
-      const totalGain = runs.reduce((acc, r) => acc + r.improvement, 0);
-      avgGain = totalGain / runs.length;
+
+    // 4. Quantum Gain from history
+    let avgGain = 0;
+    const quantumRuns = runs.filter(r => r.improvement > 0);
+    if (quantumRuns.length > 0) {
+      avgGain = quantumRuns.reduce((acc, r) => acc + r.improvement, 0) / quantumRuns.length;
     }
-    
-    // EV calculations for fuel and co2
+
+    // 5. EV calculations for fuel and co2
     const totalDist = runs.reduce((acc, r) => acc + r.distance, 0) || 450.0;
     const evRate = vehicles.length > 0 ? (vehicles.filter(v => v.isEV).length / vehicles.length) : 0.8;
     const fuelSavedVal = totalDist * 0.15 * evRate;
     const co2SavedVal = fuelSavedVal * 2.68;
+
+    // 6. Route efficiency: ratio of assigned+delivered orders vs total
+    const totalOrders = orders.length || 1;
+    const assignedOrDelivered = orders.filter(o => o.status === 'Assigned' || o.status === 'Delivered' || o.status === 'In Transit').length;
+    const routeEff = Math.min(99.9, 80 + (assignedOrDelivered / totalOrders) * 19.9);
+
+    // 7. ETA accuracy: based on avg vehicle health score
+    const avgHealth = vehicles.length > 0
+      ? vehicles.reduce((s, v) => s + v.healthScore, 0) / vehicles.length
+      : 96.1;
+    const etaAcc = Math.min(99.5, avgHealth * 0.98 + 2);
 
     setStats(prev => ({
       ...prev,
@@ -53,7 +64,9 @@ export const KPISection: React.FC = () => {
       deliveriesToday: delivered,
       fuelSaved: parseFloat(fuelSavedVal.toFixed(1)) || 184.2,
       co2Reduced: parseFloat(co2SavedVal.toFixed(1)) || 493.6,
-      quantumGain: parseFloat(avgGain.toFixed(1)) || 11.2
+      quantumGain: parseFloat(avgGain.toFixed(1)) || 8.5,
+      routeEfficiency: parseFloat(routeEff.toFixed(1)),
+      etaAccuracy: parseFloat(etaAcc.toFixed(1)),
     }));
   }, [orders, vehicles, runs]);
 

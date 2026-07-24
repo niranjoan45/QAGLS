@@ -19,7 +19,7 @@ export const Login: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:8000/api/v1/auth/login', {
+      const response = await fetch('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
@@ -32,7 +32,7 @@ export const Login: React.FC = () => {
 
       const data = await response.json();
       loginStore.login(data.access_token, data.name, data.role, email);
-      navigate('/');
+      window.location.href = '/';
     } catch (e: any) {
       setError(e.message || "Unable to connect to backend server.");
     } finally {

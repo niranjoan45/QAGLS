@@ -5,7 +5,7 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar
 } from 'recharts';
-import { Cpu, Timer, History, Sparkles, MapPin, Truck } from 'lucide-react';
+import { Cpu, Timer, History, Sparkles, MapPin, Truck, Zap, CloudRain, Wind, AlertTriangle, Target } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useLogisticsStore } from '../store/logisticsStore';
 
@@ -130,7 +130,7 @@ const RouteMap: React.FC<{
 
 export const QuantumOptimization: React.FC = () => {
   const { token } = useAuthStore();
-  const { runs, vehicles, fetchRuns, fetchOrders, fetchVehicles, fetchWarehouses } = useLogisticsStore();
+  const { runs, vehicles, fetchRuns, fetchOrders, fetchVehicles, fetchWarehouses, quboRegenEvent } = useLogisticsStore();
 
   const [optimizing, setOptimizing] = useState(false);
   const [selectedRun, setSelectedRun] = useState<any | null>(null);
@@ -141,6 +141,11 @@ export const QuantumOptimization: React.FC = () => {
   const [destCity, setDestCity] = useState('Chennai');
   const [routeMode, setRouteMode] = useState<'classical' | 'quantum' | null>(null);
   const [showMap, setShowMap] = useState(false);
+
+  // Dynamic QUBO state
+  const [quboEventType, setQuboEventType] = useState<'traffic_spike' | 'weather_alert' | 'road_closure'>('traffic_spike');
+  const [quboSeverity, setQuboSeverity] = useState(0.6);
+  const [quboTriggering, setQuboTriggering] = useState(false);
 
   useEffect(() => {
     if (token) { fetchRuns(token); fetchVehicles(token); fetchOrders(token); fetchWarehouses(token); }
@@ -153,13 +158,36 @@ export const QuantumOptimization: React.FC = () => {
   const classicalKm = directKm * 1.18; // Classical takes ~18% longer (no optimization)
   const quantumKm = directKm * 0.97;   // Quantum finds near-direct optimal path
 
+  const triggerDynamicQubo = async () => {
+    if (!token) return;
+    setQuboTriggering(true);
+    try {
+      await fetch('/api/v1/optimize/dynamic-qubo', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventType: quboEventType,
+          severity: quboSeverity,
+          description: `Manual ${quboEventType} trigger`,
+          location: sourceCity && destCity ? {
+            latitude: (TN_CITIES[sourceCity].lat + TN_CITIES[destCity].lat) / 2,
+            longitude: (TN_CITIES[sourceCity].lng + TN_CITIES[destCity].lng) / 2
+          } : null
+        })
+      });
+    } catch (e) { console.error(e); }
+    finally {
+      setTimeout(() => { setQuboTriggering(false); if (token) fetchRuns(token); }, 8000);
+    }
+  };
+
   const runOptimization = async (algo: 'classical' | 'quantum') => {
     if (!token || !selectedVehicleId) return;
     setOptimizing(true);
     setRouteMode(algo);
     setShowMap(true);
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/optimize/${algo}`, {
+      const res = await fetch(`/api/v1/optimize/${algo}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -445,6 +473,35 @@ export const QuantumOptimization: React.FC = () => {
                     </div>
                   )}
                 </div>
+
+                {/* Multi-objective score breakdown */}
+                {isQuantum && (() => {
+                  const dist = run.distance || 1;
+                  const scores = [
+                    { label: 'Distance',    pct: Math.max(10, Math.min(100, Math.round(100 - (dist / 600) * 100))),          color: 'bg-cyber-cyan' },
+                    { label: 'Fuel',        pct: Math.max(10, Math.min(100, Math.round(100 - (run.fuel / 80) * 100))),        color: 'bg-cyber-orange' },
+                    { label: 'CO₂',         pct: Math.max(10, Math.min(100, Math.round(100 - (run.carbon / 200) * 100))),    color: 'bg-cyber-emerald' },
+                    { label: 'Time',        pct: Math.max(10, Math.min(100, Math.round(100 - (dist / 50 / 24) * 100))),      color: 'bg-cyber-purple' },
+                    { label: 'Priority',    pct: Math.min(100, 70 + Math.round(run.improvement * 2)),                        color: 'bg-red-400' },
+                  ];
+                  return (
+                    <div className="bg-white/5 border border-white/5 rounded-lg p-3 flex flex-col gap-2">
+                      <span className="text-[9px] uppercase text-cyber-muted font-bold flex items-center gap-1">
+                        <Target className="w-3 h-3" /> Multi-Objective Scores
+                      </span>
+                      {scores.map(s => (
+                        <div key={s.label} className="flex items-center gap-2">
+                          <span className="text-[9px] text-cyber-muted w-14 shrink-0">{s.label}</span>
+                          <div className="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
+                            <div className={`h-full ${s.color} rounded-full transition-all duration-700`} style={{ width: `${s.pct}%` }} />
+                          </div>
+                          <span className="text-[9px] font-bold text-cyber-text w-8 text-right">{s.pct}%</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+
                 <div className="border-t border-cyber-border/40 pt-3 flex flex-col gap-2">
                   <span className="text-cyber-muted text-[9px] uppercase">Carrier Assignments:</span>
                   <div className="max-h-44 overflow-y-auto flex flex-col gap-1.5 pr-1 font-mono text-[10px]">
@@ -466,6 +523,212 @@ export const QuantumOptimization: React.FC = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* ── DYNAMIC QUBO REGENERATION PANEL ── */}
+      <div className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col gap-4">
+        <span className="text-xs font-bold uppercase tracking-wider text-cyber-cyan flex items-center gap-1.5 border-b border-cyber-border pb-3">
+          <Zap className="w-4 h-4 text-cyber-cyan animate-pulse" />
+          Dynamic QUBO Regeneration — Real-Time Event Injection
+        </span>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Event type */}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[10px] uppercase font-bold tracking-wider text-cyber-muted">Event Type</label>
+            <div className="flex flex-col gap-2">
+              {([
+                { id: 'traffic_spike',  label: 'Traffic Spike',  icon: <Truck className="w-3.5 h-3.5" /> },
+                { id: 'weather_alert', label: 'Weather Alert',  icon: <CloudRain className="w-3.5 h-3.5" /> },
+                { id: 'road_closure',  label: 'Road Closure',   icon: <Wind className="w-3.5 h-3.5" /> },
+              ] as const).map(ev => (
+                <button
+                  key={ev.id}
+                  onClick={() => setQuboEventType(ev.id)}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[10px] font-bold transition-all ${
+                    quboEventType === ev.id
+                      ? 'bg-cyber-cyan/10 border-cyber-cyan/40 text-cyber-cyan'
+                      : 'bg-white/5 border-white/10 text-cyber-muted hover:text-cyber-text'
+                  }`}
+                >
+                  {ev.icon} {ev.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Severity slider */}
+          <div className="flex flex-col gap-3">
+            <label className="text-[10px] uppercase font-bold tracking-wider text-cyber-muted">
+              Severity — <span className="text-cyber-cyan">{(quboSeverity * 100).toFixed(0)}%</span>
+            </label>
+            <input
+              type="range" min={0.1} max={1.0} step={0.05}
+              value={quboSeverity}
+              onChange={e => setQuboSeverity(parseFloat(e.target.value))}
+              className="w-full accent-cyan-400"
+            />
+            <div className="flex justify-between text-[9px] text-cyber-muted font-mono">
+              <span>Low (10%)</span><span>Critical (100%)</span>
+            </div>
+            <div className="bg-white/5 border border-white/5 rounded-lg p-3 font-mono text-[10px] flex flex-col gap-1.5 mt-1">
+              <div className="flex justify-between">
+                <span className="text-cyber-muted">Penalty Factor:</span>
+                <span className="text-cyber-cyan font-bold">
+                  {quboEventType === 'road_closure' ? (200 * quboSeverity).toFixed(1)
+                    : quboEventType === 'weather_alert' ? (120 * quboSeverity).toFixed(1)
+                    : (80 * quboSeverity).toFixed(1)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-cyber-muted">QUBO Δ entries:</span>
+                <span className="text-cyber-purple font-bold">+{Math.round(quboSeverity * 40)} terms</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Live status + trigger */}
+          <div className="flex flex-col gap-3 justify-between">
+            <div className="flex flex-col gap-2">
+              <label className="text-[10px] uppercase font-bold tracking-wider text-cyber-muted">Live QUBO Status</label>
+              <div className="bg-black/40 border border-white/5 rounded-lg p-3 font-mono text-[9px] flex flex-col gap-1.5 min-h-[80px]">
+                {quboRegenEvent ? (
+                  <>
+                    <span className={`font-bold ${
+                      quboRegenEvent.phase === 'Complete' ? 'text-cyber-emerald'
+                      : quboRegenEvent.phase === 'NewMatrix' ? 'text-cyber-cyan'
+                      : 'text-cyber-orange'
+                    }`}>
+                      Phase: {quboRegenEvent.phase}
+                    </span>
+                    {quboRegenEvent.matrixSize && (
+                      <span className="text-cyber-muted">Matrix: <span className="text-white">{quboRegenEvent.matrixSize}×{quboRegenEvent.matrixSize}</span></span>
+                    )}
+                    {quboRegenEvent.nonZeroEntries && (
+                      <span className="text-cyber-muted">Non-zero: <span className="text-cyber-purple">{quboRegenEvent.nonZeroEntries}</span></span>
+                    )}
+                    {quboRegenEvent.solution && (
+                      <span className="text-cyber-emerald font-bold">✓ {quboRegenEvent.solution.distance} km · +{quboRegenEvent.solution.improvement}%</span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-cyber-muted">Awaiting event trigger...</span>
+                )}
+              </div>
+            </div>
+            <button
+              onClick={triggerDynamicQubo}
+              disabled={quboTriggering}
+              className="w-full py-3 rounded-lg glass-button-emerald font-bold text-xs tracking-wider disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              <AlertTriangle className="w-4 h-4" />
+              {quboTriggering ? 'Regenerating QUBO...' : 'INJECT EVENT & REGENERATE QUBO'}
+            </button>
+          </div>
+        </div>
+
+        {/* Auto-monitor notice */}
+        <div className="text-[10px] text-cyber-muted border-t border-cyber-border/40 pt-3 flex items-center gap-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-cyber-emerald animate-ping inline-block"></span>
+          Background monitor active — auto-triggers QUBO regeneration every 90 seconds when real-world events are detected.
+        </div>
+      </div>
+
+      {/* ── BENCHMARKING PANEL ── */}
+      <div className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col gap-4">
+        <span className="text-xs font-bold uppercase tracking-wider text-cyber-purple flex items-center gap-1.5 border-b border-cyber-border pb-3">
+          <Sparkles className="w-4 h-4 text-cyber-purple animate-pulse" />
+          Benchmarking Results — All Optimization Runs
+        </span>
+
+        {runs.length === 0 ? (
+          <div className="text-xs text-cyber-muted py-6 text-center">No runs yet. Trigger Classical or Quantum solvers above to populate benchmarks.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full font-mono text-[10px]">
+              <thead>
+                <tr className="border-b border-cyber-border text-cyber-muted uppercase tracking-wider">
+                  <th className="text-left py-2 pr-4">Run ID</th>
+                  <th className="text-left py-2 pr-4">Algorithm</th>
+                  <th className="text-right py-2 pr-4">Distance (km)</th>
+                  <th className="text-right py-2 pr-4">Fuel (L)</th>
+                  <th className="text-right py-2 pr-4">CO₂ (kg)</th>
+                  <th className="text-right py-2 pr-4">Exec Time (ms)</th>
+                  <th className="text-right py-2 pr-4">Improvement</th>
+                  <th className="text-right py-2">Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.map((run, idx) => {
+                  const isQuantum  = run.algorithm.includes('Quantum');
+                  const isDynamic  = run.algorithm.includes('Dynamic');
+                  const isClassical = run.algorithm.includes('Classical');
+                  const rowColor = isDynamic ? 'text-cyber-purple' : isQuantum ? 'text-cyber-emerald' : 'text-red-400';
+                  // Find best distance run for highlighting
+                  const bestDist = Math.min(...runs.map(r => r.distance));
+                  return (
+                    <tr key={run.runId} className={`border-b border-white/5 hover:bg-white/5 transition-colors ${
+                      idx === 0 ? 'bg-white/5' : ''
+                    }`}>
+                      <td className="py-2 pr-4 text-cyber-muted">{run.runId.slice(-10)}</td>
+                      <td className={`py-2 pr-4 font-bold ${rowColor}`}>
+                        {isDynamic ? '⚡ ' : isQuantum ? '⚛️ ' : '📐 '}{run.algorithm}
+                      </td>
+                      <td className={`py-2 pr-4 text-right font-bold ${
+                        run.distance === bestDist ? 'text-cyber-emerald' : 'text-cyber-text'
+                      }`}>
+                        {run.distance.toFixed(1)}
+                        {run.distance === bestDist && <span className="ml-1 text-[8px] text-cyber-emerald">★ BEST</span>}
+                      </td>
+                      <td className="py-2 pr-4 text-right text-cyber-text">{run.fuel.toFixed(1)}</td>
+                      <td className="py-2 pr-4 text-right text-cyber-text">{run.carbon.toFixed(1)}</td>
+                      <td className={`py-2 pr-4 text-right ${
+                        run.executionTime < 50 ? 'text-cyber-emerald' : 'text-cyber-orange'
+                      }`}>
+                        {run.executionTime.toFixed(1)}
+                      </td>
+                      <td className={`py-2 pr-4 text-right font-bold ${
+                        run.improvement > 0 ? 'text-cyber-cyan' : 'text-cyber-muted'
+                      }`}>
+                        {run.improvement > 0 ? `+${run.improvement}%` : '—'}
+                      </td>
+                      <td className="py-2 text-right text-cyber-muted">
+                        {new Date(run.createdAt).toLocaleTimeString()}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            {/* Summary stats row */}
+            {runs.length >= 2 && (() => {
+              const classicalRuns = runs.filter(r => r.algorithm.includes('Classical'));
+              const quantumRuns   = runs.filter(r => r.algorithm.includes('Quantum'));
+              const avgClassDist  = classicalRuns.length ? classicalRuns.reduce((s, r) => s + r.distance, 0) / classicalRuns.length : 0;
+              const avgQuantDist  = quantumRuns.length   ? quantumRuns.reduce((s, r) => s + r.distance, 0)   / quantumRuns.length   : 0;
+              const distSaving    = avgClassDist > 0 && avgQuantDist > 0 ? ((avgClassDist - avgQuantDist) / avgClassDist * 100) : 0;
+              const avgQuantCarbon = quantumRuns.length ? quantumRuns.reduce((s, r) => s + r.carbon, 0) / quantumRuns.length : 0;
+              const avgClassCarbon = classicalRuns.length ? classicalRuns.reduce((s, r) => s + r.carbon, 0) / classicalRuns.length : 0;
+              return (
+                <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {[
+                    { label: 'Avg Distance Saving', value: `${distSaving.toFixed(1)}%`, color: 'text-cyber-emerald', sub: 'Quantum vs Classical' },
+                    { label: 'Total Runs', value: runs.length, color: 'text-cyber-cyan', sub: `${classicalRuns.length} classical · ${quantumRuns.length} quantum` },
+                    { label: 'Avg CO₂ Reduction', value: avgClassCarbon > 0 ? `${((avgClassCarbon - avgQuantCarbon) / avgClassCarbon * 100).toFixed(1)}%` : '—', color: 'text-cyber-emerald', sub: 'Quantum vs Classical' },
+                    { label: 'Best Improvement', value: `+${Math.max(...runs.map(r => r.improvement)).toFixed(1)}%`, color: 'text-cyber-purple', sub: 'Peak QAOA gain' },
+                  ].map(stat => (
+                    <div key={stat.label} className="bg-white/5 border border-white/5 rounded-lg p-3 flex flex-col gap-1">
+                      <span className="text-[9px] uppercase text-cyber-muted font-bold tracking-wider">{stat.label}</span>
+                      <span className={`text-lg font-extrabold font-mono ${stat.color}`}>{stat.value}</span>
+                      <span className="text-[9px] text-cyber-muted">{stat.sub}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
       </div>
     </div>
   );

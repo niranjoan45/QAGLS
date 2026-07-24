@@ -11,7 +11,9 @@ import {
   LogOut, 
   User,
   Flame,
-  BatteryCharging
+  BatteryCharging,
+  Brain,
+  Award
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useLogisticsStore } from '../store/logisticsStore';
@@ -35,7 +37,9 @@ export const Sidebar: React.FC = () => {
     { to: '/healing', label: 'Self-Healing System', icon: ShieldAlert, roles: ['Admin', 'Operations Manager', 'Fleet Manager'] },
     { to: '/ev-routing', label: 'Battery-Aware EV Routing', icon: BatteryCharging, roles: ['Admin', 'Fleet Manager', 'Operations Manager'] },
     { to: '/twin', label: 'Digital Twin Sandbox', icon: Layers, roles: ['Admin', 'Operations Manager', 'Executive'] },
+    { to: '/xai', label: 'Explainable AI', icon: Brain, roles: ['Admin', 'Operations Manager', 'Fleet Manager', 'Executive'] },
     { to: '/sustainability', label: 'Eco Metrics', icon: Leaf, roles: ['Admin', 'Executive', 'Operations Manager', 'Fleet Manager'] },
+    { to: '/certificate', label: 'Carbon Certificate', icon: Award, roles: ['Admin', 'Executive', 'Operations Manager', 'Fleet Manager'] },
   ];
 
   // Filter items by user role

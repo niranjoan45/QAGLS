@@ -37,6 +37,8 @@ export const OrderManagement: React.FC = () => {
   const [dimensions, setDimensions] = useState({ w: '30', h: '30', l: '30' });
   const [priority, setPriority] = useState('Medium');
 
+  const [createError, setCreateError] = useState('');
+
   useEffect(() => {
     if (token) {
       fetchOrders(token);
@@ -66,7 +68,7 @@ export const OrderManagement: React.FC = () => {
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) return;
-
+    setCreateError('');
     try {
       const payload = {
         customerName,
@@ -86,7 +88,7 @@ export const OrderManagement: React.FC = () => {
         status: "Pending"
       };
 
-      const res = await fetch('http://localhost:8000/api/v1/orders', {
+      const res = await fetch('/api/v1/orders/', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -98,7 +100,6 @@ export const OrderManagement: React.FC = () => {
       if (res.ok) {
         fetchOrders(token);
         setIsCreateOpen(false);
-        // Reset form
         setCustomerName('');
         setSourceWarehouse('WH-01');
         setLat('13.08');
@@ -106,9 +107,12 @@ export const OrderManagement: React.FC = () => {
         setAddress('Chennai, Tamil Nadu');
         setWeight('20.0');
         setPriority('Medium');
+      } else {
+        const err = await res.json();
+        setCreateError(err.detail || 'Failed to create order.');
       }
     } catch (e) {
-      console.error(e);
+      setCreateError('Network error — is the backend running?');
     }
   };
 
@@ -117,7 +121,7 @@ export const OrderManagement: React.FC = () => {
     if (!confirm(`Confirm decommissioning order: ${orderId}?`)) return;
 
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/orders/${orderId}`, {
+      const res = await fetch(`/api/v1/orders/${orderId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -131,7 +135,7 @@ export const OrderManagement: React.FC = () => {
     if (!token) return;
     setSelectedOrder(order);
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/orders/${order.orderId}/timeline`, {
+      const res = await fetch(`/api/v1/orders/${order.orderId}/timeline`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -474,6 +478,11 @@ export const OrderManagement: React.FC = () => {
                   </div>
                 </div>
 
+                {createError && (
+                  <div className="text-[10px] font-mono text-cyber-red bg-cyber-red/10 border border-cyber-red/30 rounded-lg px-3 py-2">
+                    ⚠ {createError}
+                  </div>
+                )}
                 <button
                   type="submit"
                   className="w-full mt-2 py-3 rounded-lg glass-button-cyan font-bold tracking-wider text-xs"

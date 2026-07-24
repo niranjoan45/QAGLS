@@ -37,7 +37,7 @@ export const SustainabilityDashboard: React.FC = () => {
     const fetchEcoMetrics = async () => {
       if (!token) return;
       try {
-        const res = await fetch('http://localhost:8000/api/v1/sustainability/metrics', {
+        const res = await fetch('/api/v1/sustainability/metrics', {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {

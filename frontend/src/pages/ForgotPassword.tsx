@@ -16,7 +16,7 @@ export const ForgotPassword: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await fetch(`http://localhost:8000/api/v1/auth/forgot-password?email=${encodeURIComponent(email)}`, {
+      const response = await fetch(`/api/v1/auth/forgot-password?email=${encodeURIComponent(email)}`, {
         method: 'POST'
       });
 

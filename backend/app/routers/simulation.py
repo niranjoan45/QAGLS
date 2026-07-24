@@ -90,11 +90,25 @@ async def toggle_disaster_mode(
         
     return {"status": "success", "disasterModeActive": active}
 
-@router.get("/incidents", response_model=List[IncidentResponse])
-async def list_incidents(current_user: dict = Depends(get_current_user)) -> List[dict]:
+@router.get("/incidents")
+async def list_incidents(current_user: dict = Depends(get_current_user)) -> list:
     db = get_db()
     cursor = db["incidents"].find().sort("createdAt", -1)
-    return await cursor.to_list(100)
+    raw = await cursor.to_list(100)
+    # Normalize: ensure every doc has required fields
+    result = []
+    for inc in raw:
+        inc.setdefault("ordersReassigned", [])
+        inc.setdefault("delayAvoidedMinutes", 0.0)
+        inc.setdefault("severity", "High")
+        inc.setdefault("status", "Recovered")
+        inc.setdefault("recoveryActions", [])
+        inc.setdefault("location", {"latitude": 13.0827, "longitude": 80.2707})
+        # Ensure incidentId exists
+        if "incidentId" not in inc:
+            inc["incidentId"] = str(inc.get("_id", "INC-unknown"))
+        result.append(inc)
+    return result
 
 @router.post("/reseed")
 async def reseed_coordinates(

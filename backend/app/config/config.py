@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 1 day
     
     # MongoDB config
-    MONGODB_URL: str = Field(default="mongodb://localhost:27017", env="MONGODB_URL")
+    MONGODB_URL: str = Field(default="mongodb+srv://surendraniranjoan_db_user:<db_password>@qagls.4jchlgy.mongodb.net/?appName=QAGLS", env="MONGODB_URL")
     DATABASE_NAME: str = Field(default="qagls_db", env="DATABASE_NAME")
     
     # Redis config for Celery and caching

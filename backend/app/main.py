@@ -11,6 +11,7 @@ from app.utils.websocket_manager import manager
 
 # Import routers
 from app.routers import auth, orders, vehicles, optimize, simulation, ai, sustainability
+from app.services.dynamic_qubo_service import dynamic_qubo_service
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -140,14 +141,14 @@ async def seed_database():
                 "driverName": "Alice Vance",
                 "capacity": 300.0,
                 "currentLoad": 0.0,
-                "batteryLevel": 85.0,
-                "healthScore": 98.0,
+                "batteryLevel": 88.0,
+                "healthScore": 97.0,
                 "status": "Idle",
-                "location": {"latitude": 13.0550, "longitude": 80.2500},
+                "location": {"latitude": 13.0827, "longitude": 80.2707, "address": "Chennai, Tamil Nadu"},
                 "assignedOrders": [],
                 "isEV": True,
-                "remainingRangeKm": 272.0,
-                "sensors": {"engineTemperature": 64.5, "vibrationLevel": 0.015, "batteryHealth": 98.5, "coolantLevel": 95.0, "brakeWear": 4.2},
+                "remainingRangeKm": 281.0,
+                "sensors": {"engineTemperature": 63.0, "vibrationLevel": 0.014, "batteryHealth": 97.5, "coolantLevel": 95.0, "brakeWear": 4.0},
                 "lastUpdated": datetime.utcnow()
             },
             {
@@ -156,65 +157,50 @@ async def seed_database():
                 "driverName": "Bob Miller",
                 "capacity": 400.0,
                 "currentLoad": 0.0,
-                "batteryLevel": 92.0,
-                "healthScore": 96.0,
+                "batteryLevel": 91.0,
+                "healthScore": 95.0,
                 "status": "Idle",
-                "location": {"latitude": 13.1200, "longitude": 80.3100},
+                "location": {"latitude": 11.0168, "longitude": 76.9558, "address": "Coimbatore, Tamil Nadu"},
                 "assignedOrders": [],
                 "isEV": True,
-                "remainingRangeKm": 294.4,
-                "sensors": {"engineTemperature": 67.2, "vibrationLevel": 0.022, "batteryHealth": 97.0, "coolantLevel": 92.0, "brakeWear": 8.1},
+                "remainingRangeKm": 291.0,
+                "sensors": {"engineTemperature": 66.0, "vibrationLevel": 0.020, "batteryHealth": 96.5, "coolantLevel": 93.0, "brakeWear": 7.0},
                 "lastUpdated": datetime.utcnow()
             },
             {
-                "_id": "EV-03",
-                "vehicleId": "EV-03",
+                "_id": "TRUCK-01",
+                "vehicleId": "TRUCK-01",
                 "driverName": "Charlie Day",
-                "capacity": 250.0,
-                "currentLoad": 0.0,
-                "batteryLevel": 78.0,
-                "healthScore": 94.0,
-                "status": "Idle",
-                "location": {"latitude": 11.0168, "longitude": 76.9558},
-                "assignedOrders": [],
-                "isEV": True,
-                "remainingRangeKm": 249.6,
-                "sensors": {"engineTemperature": 68.0, "vibrationLevel": 0.025, "batteryHealth": 96.2, "coolantLevel": 94.0, "brakeWear": 11.2},
-                "lastUpdated": datetime.utcnow()
-            },
-            {
-                "_id": "EV-04",
-                "vehicleId": "EV-04",
-                "driverName": "Diana Ross",
-                "capacity": 350.0,
-                "currentLoad": 0.0,
-                "batteryLevel": 95.0,
-                "healthScore": 97.0,
-                "status": "Idle",
-                "location": {"latitude": 9.9252, "longitude": 78.1198},
-                "assignedOrders": [],
-                "isEV": True,
-                "remainingRangeKm": 304.0,
-                "sensors": {"engineTemperature": 65.1, "vibrationLevel": 0.019, "batteryHealth": 98.1, "coolantLevel": 96.5, "brakeWear": 5.4},
-                "lastUpdated": datetime.utcnow()
-            },
-            {
-                "_id": "TRUCK-05",
-                "vehicleId": "TRUCK-05",
-                "driverName": "Ethan Hunt",
                 "capacity": 800.0,
                 "currentLoad": 0.0,
                 "batteryLevel": 100.0,
-                "fuelLevel": 85.0,
-                "healthScore": 82.0,
+                "fuelLevel": 90.0,
+                "healthScore": 85.0,
                 "status": "Idle",
-                "location": {"latitude": 10.7905, "longitude": 78.7047},
+                "location": {"latitude": 9.9252, "longitude": 78.1198, "address": "Madurai, Tamil Nadu"},
                 "assignedOrders": [],
                 "isEV": False,
-                "remainingRangeKm": 425.0,
-                "sensors": {"engineTemperature": 85.4, "vibrationLevel": 0.065, "batteryHealth": 92.0, "coolantLevel": 78.0, "brakeWear": 22.4},
+                "remainingRangeKm": 450.0,
+                "sensors": {"engineTemperature": 84.0, "vibrationLevel": 0.060, "batteryHealth": 91.0, "coolantLevel": 80.0, "brakeWear": 20.0},
                 "lastUpdated": datetime.utcnow()
-            }
+            },
+            {
+                "_id": "TRUCK-02",
+                "vehicleId": "TRUCK-02",
+                "driverName": "Diana Ross",
+                "capacity": 1000.0,
+                "currentLoad": 0.0,
+                "batteryLevel": 100.0,
+                "fuelLevel": 78.0,
+                "healthScore": 80.0,
+                "status": "Idle",
+                "location": {"latitude": 10.7905, "longitude": 78.7047, "address": "Trichy, Tamil Nadu"},
+                "assignedOrders": [],
+                "isEV": False,
+                "remainingRangeKm": 390.0,
+                "sensors": {"engineTemperature": 88.0, "vibrationLevel": 0.072, "batteryHealth": 89.0, "coolantLevel": 76.0, "brakeWear": 28.0},
+                "lastUpdated": datetime.utcnow()
+            },
         ]
         await db["vehicles"].insert_many(default_v)
 
@@ -226,54 +212,30 @@ async def seed_database():
             {
                 "_id": "ORD-1001",
                 "orderId": "ORD-1001",
-                "customerName": "Madurai Medical Pharmacy",
-                "customerLocation": {"latitude": 9.9252, "longitude": 78.1198, "address": "Madurai, Tamil Nadu"},
-                "packageDetails": {"weight": 18.5, "width": 30, "height": 20, "length": 25},
-                "priority": "High",
-                "status": "Pending",
-                "assignedVehicle": None,
-                "predictedETA": 18.5,
-                "createdAt": datetime.utcnow()
-            },
-            {
-                "_id": "ORD-1002",
-                "orderId": "ORD-1002",
-                "customerName": "Salem Government Hospital (ICU)",
+                "customerName": "Salem Government Hospital",
                 "customerLocation": {"latitude": 11.6643, "longitude": 78.1460, "address": "Salem, Tamil Nadu"},
                 "packageDetails": {"weight": 35.0, "width": 45, "height": 30, "length": 40},
                 "priority": "High",
                 "status": "Pending",
                 "assignedVehicle": None,
-                "predictedETA": 24.2,
+                "predictedETA": 24.0,
                 "createdAt": datetime.utcnow()
             },
             {
-                "_id": "ORD-1003",
-                "orderId": "ORD-1003",
-                "customerName": "Trichy District Grocers",
-                "customerLocation": {"latitude": 10.7905, "longitude": 78.7047, "address": "Tiruchirappalli, Tamil Nadu"},
-                "packageDetails": {"weight": 140.0, "width": 80, "height": 60, "length": 80},
-                "priority": "Medium",
-                "status": "Pending",
-                "assignedVehicle": None,
-                "predictedETA": 32.1,
-                "createdAt": datetime.utcnow()
-            },
-            {
-                "_id": "ORD-1004",
-                "orderId": "ORD-1004",
+                "_id": "ORD-1002",
+                "orderId": "ORD-1002",
                 "customerName": "Vellore Community Food Bank",
                 "customerLocation": {"latitude": 12.9165, "longitude": 79.1325, "address": "Vellore, Tamil Nadu"},
                 "packageDetails": {"weight": 220.0, "width": 100, "height": 80, "length": 100},
                 "priority": "Medium",
                 "status": "Pending",
                 "assignedVehicle": None,
-                "predictedETA": 15.8,
+                "predictedETA": 16.0,
                 "createdAt": datetime.utcnow()
             },
             {
-                "_id": "ORD-1005",
-                "orderId": "ORD-1005",
+                "_id": "ORD-1003",
+                "orderId": "ORD-1003",
                 "customerName": "Tirunelveli Biotech Labs",
                 "customerLocation": {"latitude": 8.7139, "longitude": 77.7567, "address": "Tirunelveli, Tamil Nadu"},
                 "packageDetails": {"weight": 5.4, "width": 15, "height": 10, "length": 15},
@@ -282,7 +244,19 @@ async def seed_database():
                 "assignedVehicle": None,
                 "predictedETA": 22.0,
                 "createdAt": datetime.utcnow()
-            }
+            },
+            {
+                "_id": "ORD-1004",
+                "orderId": "ORD-1004",
+                "customerName": "Trichy District Grocers",
+                "customerLocation": {"latitude": 10.7905, "longitude": 78.7047, "address": "Tiruchirappalli, Tamil Nadu"},
+                "packageDetails": {"weight": 140.0, "width": 80, "height": 60, "length": 80},
+                "priority": "Medium",
+                "status": "Pending",
+                "assignedVehicle": None,
+                "predictedETA": 32.0,
+                "createdAt": datetime.utcnow()
+            },
         ]
         await db["orders"].insert_many(default_orders)
 
@@ -290,9 +264,11 @@ async def seed_database():
 async def startup_event():
     await db_manager.connect()
     await seed_database()
+    dynamic_qubo_service.start_monitor()
 
 @app.on_event("shutdown")
 async def shutdown_event():
+    dynamic_qubo_service.stop_monitor()
     await db_manager.disconnect()
 
 # WebSocket Route

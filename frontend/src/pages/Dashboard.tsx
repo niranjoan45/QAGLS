@@ -26,6 +26,7 @@ export const Dashboard: React.FC = () => {
     fetchVehicles,
     fetchWarehouses,
     fetchRuns, 
+    runs,
     connectWebSocket,
   } = useLogisticsStore();
   
@@ -58,14 +59,27 @@ export const Dashboard: React.FC = () => {
     }
   }, [wsLogs]);
 
-  // Aggregate mock carbon offset data for line charts
-  const carbonHistory = [
-    { name: '08:00', co2: 120 },
-    { name: '09:00', co2: 240 },
-    { name: '10:00', co2: 310 },
-    { name: '11:00', co2: 440 },
-    { name: '12:00', co2: 580 },
-    { name: '13:00', co2: 690 },
+  // Aggregate live carbon offset data from real optimization runs
+  const carbonHistory = runs.length > 0
+    ? runs.slice().reverse().slice(0, 6).map((r, i) => ({
+        name: new Date(r.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        co2: parseFloat((r.carbon > 0 ? r.carbon : r.distance * 0.04).toFixed(1))
+      }))
+    : [
+        { name: '08:00', co2: 120 },
+        { name: '09:00', co2: 240 },
+        { name: '10:00', co2: 310 },
+        { name: '11:00', co2: 440 },
+        { name: '12:00', co2: 580 },
+        { name: '13:00', co2: 690 },
+      ];
+
+  // Fleet status counts for summary strip
+  const fleetSummary = [
+    { label: 'Idle',      count: vehicles.filter(v => v.status === 'Idle').length,      color: 'text-cyber-muted',    dot: 'bg-cyber-muted' },
+    { label: 'En Route',  count: vehicles.filter(v => v.status === 'En Route').length,  color: 'text-cyber-cyan',     dot: 'bg-cyber-cyan' },
+    { label: 'Charging',  count: vehicles.filter(v => v.status === 'Charging').length,  color: 'text-cyber-emerald',  dot: 'bg-cyber-emerald' },
+    { label: 'Breakdown', count: vehicles.filter(v => v.status === 'Breakdown').length, color: 'text-cyber-red',      dot: 'bg-cyber-red' },
   ];
 
   // Aggregate vehicle battery health
@@ -98,6 +112,21 @@ export const Dashboard: React.FC = () => {
 
       {/* KPI STATS SECTION */}
       <KPISection />
+
+      {/* LIVE FLEET STATUS STRIP */}
+      <div className="glass-panel border border-cyber-border rounded-xl px-5 py-3 flex items-center gap-6 flex-wrap">
+        <span className="text-[10px] uppercase font-bold tracking-wider text-cyber-muted">Fleet Status:</span>
+        {fleetSummary.map(s => (
+          <div key={s.label} className="flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full ${s.dot} ${s.label === 'En Route' ? 'animate-ping' : ''}`} />
+            <span className={`text-[11px] font-mono font-bold ${s.color}`}>{s.count} {s.label}</span>
+          </div>
+        ))}
+        <div className="ml-auto flex items-center gap-2 text-[10px] font-mono text-cyber-muted">
+          <span>Total fleet:</span>
+          <span className="text-cyber-cyan font-bold">{vehicles.length} carriers</span>
+        </div>
+      </div>
 
       {/* MAP & TERMINAL HUD */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -144,7 +173,7 @@ export const Dashboard: React.FC = () => {
                 if (!token) return;
                 try {
                   const targetState = !disasterMode;
-                  await fetch(`http://localhost:8000/api/v1/simulation/disaster-mode?active=${targetState}`, {
+                  await fetch(`/api/v1/simulation/disaster-mode?active=${targetState}`, {
                     method: 'POST',
                     headers: { Authorization: `Bearer ${token}` }
                   });

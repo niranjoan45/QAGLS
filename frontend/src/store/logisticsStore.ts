@@ -79,6 +79,30 @@ export interface OptimizationRun {
   improvement: number;
   createdAt: string;
   routeSequence: Record<string, string[]>;
+  triggerEvent?: {
+    eventType: string;
+    severity: number;
+    description: string;
+    location?: { latitude: number; longitude: number };
+  };
+}
+
+export interface QuboRegenEvent {
+  phase: string;
+  eventType?: string;
+  severity?: number;
+  matrixSize?: number;
+  nonZeroEntries?: number;
+  penaltyFactor?: number;
+  matrixDelta?: number;
+  runId?: string;
+  solution?: {
+    distance: number;
+    fuel: number;
+    carbon: number;
+    executionTime: number;
+    improvement: number;
+  };
 }
 
 interface LogisticsState {
@@ -91,6 +115,12 @@ interface LogisticsState {
   wsLogs: string[];
   wsConnected: boolean;
   socket: WebSocket | null;
+  
+  activeIncidentPhase: string;
+  activeIncidentData: any;
+  activeIncidentMetrics: any;
+
+  quboRegenEvent: QuboRegenEvent | null;
   
   fetchOrders: (token: string) => Promise<void>;
   fetchVehicles: (token: string) => Promise<void>;
@@ -105,8 +135,8 @@ interface LogisticsState {
   setDisasterMode: (active: boolean) => void;
 }
 
-const API_BASE = "http://localhost:8000/api/v1";
-const WS_URL = "ws://localhost:8000/ws";
+const API_BASE = "/api/v1";
+const WS_URL = `ws://${window.location.host}/ws`;
 
 export const useLogisticsStore = create<LogisticsState>((set, get) => ({
   orders: [],
@@ -118,10 +148,14 @@ export const useLogisticsStore = create<LogisticsState>((set, get) => ({
   wsLogs: ["🖥️ [SYSTEM] QAGLS Autonomous OS initialized. Standing by."],
   wsConnected: false,
   socket: null,
+  activeIncidentPhase: 'Idle',
+  activeIncidentData: null,
+  activeIncidentMetrics: null,
+  quboRegenEvent: null,
 
   fetchOrders: async (token) => {
     try {
-      const res = await fetch(`${API_BASE}/orders`, {
+      const res = await fetch(`${API_BASE}/orders/`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -135,7 +169,7 @@ export const useLogisticsStore = create<LogisticsState>((set, get) => ({
 
   fetchVehicles: async (token) => {
     try {
-      const res = await fetch(`${API_BASE}/vehicles`, {
+      const res = await fetch(`${API_BASE}/vehicles/`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -242,6 +276,11 @@ export const useLogisticsStore = create<LogisticsState>((set, get) => ({
         switch (payload.type) {
           case "INCIDENT_UPDATE":
             get().addLog(payload.log);
+            set({ 
+              activeIncidentPhase: payload.phase || 'Idle', 
+              activeIncidentData: payload.incident || null,
+              activeIncidentMetrics: payload.metrics || null
+            });
             // Refresh data based on phase
             if (token) {
               get().fetchVehicles(token);
@@ -259,6 +298,17 @@ export const useLogisticsStore = create<LogisticsState>((set, get) => ({
             }
             break;
             
+          case "QUBO_REGEN":
+            get().addLog(payload.log);
+            set({ quboRegenEvent: payload });
+            if (payload.phase === 'Complete' && localStorage.getItem('qagls_token')) {
+              const t = localStorage.getItem('qagls_token')!;
+              get().fetchRuns(t);
+              get().fetchVehicles(t);
+              get().fetchOrders(t);
+            }
+            break;
+
           case "METRICS_REFRESH":
             get().addLog(`📊 [METRICS] Refreshed. Efficiency: ${payload.data.route_efficiency}%.`);
             break;

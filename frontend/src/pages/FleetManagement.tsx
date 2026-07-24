@@ -47,14 +47,14 @@ export const FleetManagement: React.FC = () => {
   const handlePerformMaintenance = async (vehicleId: string) => {
     if (!token) return;
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/vehicles/${vehicleId}/maintenance`, {
+      const res = await fetch(`/api/v1/vehicles/${vehicleId}/maintenance`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
         fetchVehicles(token);
         // Refresh selected vehicle info
-        const updatedRes = await fetch(`http://localhost:8000/api/v1/vehicles/${vehicleId}`, {
+        const updatedRes = await fetch(`/api/v1/vehicles/${vehicleId}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (updatedRes.ok) {
@@ -91,7 +91,7 @@ export const FleetManagement: React.FC = () => {
         destination: newDestination
       };
 
-      const res = await fetch('http://localhost:8000/api/v1/vehicles', {
+      const res = await fetch('/api/v1/vehicles/', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

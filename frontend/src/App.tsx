@@ -14,6 +14,8 @@ import DigitalTwin from './pages/DigitalTwin';
 import SustainabilityDashboard from './pages/SustainabilityDashboard';
 import DisasterMode from './pages/DisasterMode';
 import BatteryAwareEVRouting from './pages/BatteryAwareEVRouting';
+import ExplainableAI from './pages/ExplainableAI';
+import CarbonCertificate from './pages/CarbonCertificate';
 
 // Route Guard for authenticated console sessions
 const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
@@ -129,6 +131,26 @@ export const App: React.FC = () => {
             <ProtectedRoute>
               <DashboardLayout>
                 <BatteryAwareEVRouting />
+              </DashboardLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/xai"
+          element={
+            <ProtectedRoute>
+              <DashboardLayout>
+                <ExplainableAI />
+              </DashboardLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/certificate"
+          element={
+            <ProtectedRoute>
+              <DashboardLayout>
+                <CarbonCertificate />
               </DashboardLayout>
             </ProtectedRoute>
           }
