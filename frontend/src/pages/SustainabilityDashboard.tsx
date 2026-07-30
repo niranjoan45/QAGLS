@@ -53,6 +53,8 @@ export const SustainabilityDashboard: React.FC = () => {
   }, [token, runs]);
 
   // Carbon history calculations
+  const grade = metrics.sustainabilityScore >= 90 ? 'A+' : metrics.sustainabilityScore >= 75 ? 'A' : metrics.sustainabilityScore >= 60 ? 'B+' : 'B';
+
   const carbonTrend = [
     { name: 'Mon', CO2: 82 },
     { name: 'Tue', CO2: 120 },
@@ -60,20 +62,21 @@ export const SustainabilityDashboard: React.FC = () => {
     { name: 'Thu', CO2: 320 },
     { name: 'Fri', CO2: 440 },
     { name: 'Sat', CO2: 493 },
+    { name: 'Sun', CO2: Math.round(metrics.carbonSaved) || 550 },
   ];
 
-  // Pie chart comparing trips
   const fleetSplit = [
-    { name: 'EV Green Deliveries', value: metrics.evUtilizationRate, color: '#10B981' },
-    { name: 'Diesel Freight', value: 100.0 - metrics.evUtilizationRate, color: '#3B82F6' }
+    { name: 'EV Green Deliveries', value: metrics.evUtilizationRate || 50, color: '#10B981' },
+    { name: 'Diesel Freight', value: 100.0 - (metrics.evUtilizationRate || 50), color: '#3B82F6' }
   ];
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-[1400px] mx-auto pb-10">
-      {/* PAGE HEADER */}
+      {/* HEADER */}
       <div className="flex items-center justify-between border-b border-cyber-border pb-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold tracking-tight text-cyber-text">
+          <h1 className="text-2xl font-bold tracking-tight text-cyber-text flex items-center gap-2">
+            <Leaf className="w-7 h-7 text-cyber-emerald animate-pulse" />
             Sustainability & Eco Analytics
           </h1>
           <p className="text-xs text-cyber-muted font-medium">
@@ -84,21 +87,82 @@ export const SustainabilityDashboard: React.FC = () => {
 
       {/* CORE KPI CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Carbon score gauge */}
-        <div className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col items-center justify-center text-center relative overflow-hidden">
-          <div className="absolute -left-10 -bottom-10 w-28 h-28 rounded-full bg-cyber-emerald/10 blur-2xl" />
-          <Award className="w-8 h-8 text-cyber-emerald mb-2 animate-pulse" />
-          <span className="text-[10px] text-cyber-muted font-bold uppercase tracking-wider">ECO SUSTAINABILITY SCORE</span>
+        {/* Carbon score gauge HUD */}
+        <div className="glass-panel border-2 border-cyber-emerald/40 rounded-xl p-5 flex flex-col justify-between relative overflow-hidden shadow-emerald-glow">
+          <div className="absolute -right-10 -top-10 w-32 h-32 rounded-full bg-cyber-emerald/15 blur-2xl pointer-events-none" />
           
-          <div className="relative flex items-center justify-center mt-3">
-            <span className="text-4xl font-extrabold tracking-tight text-transparent bg-gradient-to-r from-cyber-emerald to-cyber-cyan bg-clip-text font-mono">
-              {metrics.sustainabilityScore}
+          {/* Card Header */}
+          <div className="flex items-center justify-between border-b border-cyber-border/40 pb-2.5 z-10">
+            <span className="text-xs font-bold uppercase tracking-wider text-cyber-emerald flex items-center gap-1.5 font-mono">
+              <Award className="w-4 h-4 text-cyber-emerald animate-pulse" />
+              Eco Score HUD
             </span>
-            <span className="text-cyber-muted text-xs absolute -bottom-4 font-mono">GRADE A+</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-cyber-emerald/20 border border-cyber-emerald/50 text-cyber-emerald font-mono text-[10px] font-black tracking-widest shadow-emerald-glow">
+              GRADE {grade}
+            </span>
           </div>
-          <p className="text-[10px] text-cyber-muted mt-8 leading-relaxed max-w-[200px]">
-            Based on an EV allocation score of {metrics.evUtilizationRate}% across active routing assignments.
-          </p>
+          
+          {/* Circular Progress Ring & Score Display */}
+          <div className="my-3 flex items-center justify-center relative z-10">
+            <div className="relative w-32 h-32 flex items-center justify-center">
+              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                <defs>
+                  <linearGradient id="ecoScoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#10B981" />
+                    <stop offset="100%" stopColor="#06B6D4" />
+                  </linearGradient>
+                </defs>
+                {/* Background Track */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="40"
+                  className="stroke-white/10"
+                  strokeWidth="8"
+                  fill="transparent"
+                />
+                {/* Glowing Progress Arc */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="40"
+                  stroke="url(#ecoScoreGrad)"
+                  strokeWidth="8"
+                  strokeDasharray={251.2}
+                  strokeDashoffset={251.2 * (1 - Math.min(100, Math.max(0, metrics.sustainabilityScore)) / 100)}
+                  strokeLinecap="round"
+                  fill="transparent"
+                  className="transition-all duration-1000 ease-out"
+                />
+              </svg>
+              {/* Center Readout */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-3xl font-black font-mono tracking-tighter text-transparent bg-gradient-to-r from-cyber-emerald via-cyber-cyan to-white bg-clip-text drop-shadow">
+                  {metrics.sustainabilityScore}
+                </span>
+                <span className="text-[9px] font-mono text-cyber-muted uppercase tracking-widest mt-[-2px]">
+                  / 100 PTS
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* EV Allocation Telemetry Bar */}
+          <div className="bg-black/40 border border-white/5 rounded-lg p-2.5 flex flex-col gap-1.5 z-10 font-mono">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="text-cyber-muted uppercase font-sans font-semibold">EV Fleet Allocation</span>
+              <span className="text-cyber-emerald font-bold">{metrics.evUtilizationRate}% Active</span>
+            </div>
+            <div className="w-full bg-white/10 h-1.5 rounded-full overflow-hidden">
+              <div 
+                className="bg-gradient-to-r from-cyber-emerald to-cyber-cyan h-full rounded-full transition-all duration-1000"
+                style={{ width: `${Math.min(100, Math.max(0, metrics.evUtilizationRate))}%` }}
+              />
+            </div>
+            <span className="text-[8.5px] text-cyber-muted/80 font-sans mt-0.5">
+              Powered by PennyLane QAOA green route dispatching.
+            </span>
+          </div>
         </div>
 
         {/* Carbon saved */}
@@ -175,7 +239,11 @@ export const SustainabilityDashboard: React.FC = () => {
                 </defs>
                 <XAxis dataKey="name" stroke="#6B7280" style={{ fontSize: 9 }} />
                 <YAxis stroke="#6B7280" style={{ fontSize: 9 }} />
-                <Tooltip contentStyle={{ background: 'rgba(10, 15, 26, 0.95)', border: '1px solid rgba(255,255,255,0.1)' }} />
+                <Tooltip 
+                  contentStyle={{ background: '#0a0f1a', border: '1px solid #10B981', borderRadius: '8px', color: '#F8FAFC', boxShadow: '0 4px 20px rgba(0,0,0,0.8)' }}
+                  itemStyle={{ color: '#34D399', fontWeight: 'bold', fontSize: '12px', fontFamily: 'monospace' }}
+                  labelStyle={{ color: '#94A3B8', fontSize: '11px', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '3px', marginBottom: '4px' }}
+                />
                 <Area name="CO2 Saved (kg)" type="monotone" dataKey="CO2" stroke="#10B981" fillOpacity={1} fill="url(#colorGreen)" />
               </AreaChart>
             </ResponsiveContainer>
@@ -203,8 +271,11 @@ export const SustainabilityDashboard: React.FC = () => {
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={{ background: 'rgba(10, 15, 26, 0.95)', border: '1px solid rgba(255,255,255,0.1)', fontSize: 10 }} />
-                <Legend wrapperStyle={{ fontSize: 9 }} />
+                <Tooltip 
+                  contentStyle={{ background: '#0a0f1a', border: '1px solid #10B981', borderRadius: '8px', color: '#F8FAFC', boxShadow: '0 4px 20px rgba(0,0,0,0.8)', fontSize: 11 }}
+                  itemStyle={{ color: '#34D399', fontWeight: 'bold', fontSize: '12px', fontFamily: 'monospace' }}
+                />
+                <Legend wrapperStyle={{ fontSize: 9, color: '#94a3b8' }} />
               </PieChart>
             </ResponsiveContainer>
           </div>

@@ -129,3 +129,20 @@
   color: #00F0FF;
   animation: neon-flicker 4s infinite alternate;
 }
+
+/* Animated Cyber Routing Lines */
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
+.cyber-route-base {
+  filter: drop-shadow(0 0 8px currentColor);
+}
+
+.cyber-route-flow {
+  animation: dash-flow 1.2s linear infinite;
+  filter: drop-shadow(0 0 4px #ffffff);
+}
+

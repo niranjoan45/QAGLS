@@ -85,6 +85,15 @@ export interface OptimizationRun {
     description: string;
     location?: { latitude: number; longitude: number };
   };
+  quantumTraining?: {
+    modelAccuracy: string;
+    circuitDepth: string;
+    groundStateProbability: number;
+    trainingEpochs: number;
+    lossConvergence: number;
+    quantumAdvantage: string;
+    optimizedParameters?: { gamma: number[]; beta: number[] };
+  };
 }
 
 export interface QuboRegenEvent {
@@ -121,12 +130,14 @@ interface LogisticsState {
   activeIncidentMetrics: any;
 
   quboRegenEvent: QuboRegenEvent | null;
+  engineStatus: any | null;
   
   fetchOrders: (token: string) => Promise<void>;
   fetchVehicles: (token: string) => Promise<void>;
   fetchWarehouses: (token?: string) => Promise<void>;
   fetchIncidents: (token: string) => Promise<void>;
   fetchRuns: (token: string) => Promise<void>;
+  fetchEngineStatus: () => Promise<void>;
   reseedNodeNetwork: (lat: number, lng: number, token: string) => Promise<void>;
   
   connectWebSocket: () => void;
@@ -152,6 +163,7 @@ export const useLogisticsStore = create<LogisticsState>((set, get) => ({
   activeIncidentData: null,
   activeIncidentMetrics: null,
   quboRegenEvent: null,
+  engineStatus: null,
 
   fetchOrders: async (token) => {
     try {
@@ -220,6 +232,18 @@ export const useLogisticsStore = create<LogisticsState>((set, get) => ({
       }
     } catch (e) {
       console.error("Error fetching optimization history:", e);
+    }
+  },
+
+  fetchEngineStatus: async () => {
+    try {
+      const res = await fetch(`${API_BASE}/optimize/engine-status`);
+      if (res.ok) {
+        const data = await res.json();
+        set({ engineStatus: data });
+      }
+    } catch (e) {
+      console.error("Error fetching quantum engine status:", e);
     }
   },
 

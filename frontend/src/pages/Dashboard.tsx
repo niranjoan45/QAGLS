@@ -252,8 +252,9 @@ export const Dashboard: React.FC = () => {
                 <XAxis dataKey="name" stroke="#6B7280" style={{ fontSize: 9, fontFamily: 'monospace' }} />
                 <YAxis stroke="#6B7280" style={{ fontSize: 9, fontFamily: 'monospace' }} />
                 <Tooltip
-                  contentStyle={{ background: 'rgba(10, 15, 26, 0.95)', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '8px' }}
-                  labelClassName="text-cyber-cyan text-xs font-mono"
+                  contentStyle={{ background: '#0a0f1a', border: '1px solid #10B981', borderRadius: '8px', color: '#F8FAFC', boxShadow: '0 4px 20px rgba(0,0,0,0.8)' }}
+                  itemStyle={{ color: '#34D399', fontWeight: 'bold', fontSize: '11px', fontFamily: 'monospace' }}
+                  labelStyle={{ color: '#94A3B8', fontSize: '11px', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '3px', marginBottom: '4px' }}
                 />
                 <Area name="CO2 Saved (kg)" type="monotone" dataKey="co2" stroke="#10B981" fillOpacity={1} fill="url(#colorCo2)" />
               </AreaChart>
@@ -277,8 +278,9 @@ export const Dashboard: React.FC = () => {
                   <XAxis dataKey="name" stroke="#6B7280" style={{ fontSize: 9, fontFamily: 'monospace' }} />
                   <YAxis stroke="#6B7280" style={{ fontSize: 9, fontFamily: 'monospace' }} />
                   <Tooltip
-                    contentStyle={{ background: 'rgba(10, 15, 26, 0.95)', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '8px' }}
-                    labelClassName="text-cyber-cyan text-xs font-mono"
+                    contentStyle={{ background: '#0a0f1a', border: '1px solid #10B981', borderRadius: '8px', color: '#F8FAFC', boxShadow: '0 4px 20px rgba(0,0,0,0.8)' }}
+                    itemStyle={{ color: '#60A5FA', fontWeight: 'bold', fontSize: '11px', fontFamily: 'monospace' }}
+                    labelStyle={{ color: '#94A3B8', fontSize: '11px', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '3px', marginBottom: '4px' }}
                   />
                   <Bar dataKey="battery" name="Battery %" fill="#3B82F6">
                     {batteryData.map((entry, index) => (

@@ -133,8 +133,9 @@ export const TelemetryMonitor: React.FC<TelemetryMonitorProps> = ({ vehicleId })
             <XAxis dataKey="time" hide />
             <YAxis hide domain={['auto', 'auto']} />
             <Tooltip
-              contentStyle={{ background: 'rgba(10, 15, 26, 0.95)', borderColor: 'rgba(255,255,255,0.15)', borderRadius: '8px' }}
-              labelClassName="text-cyber-cyan text-xs font-mono"
+              contentStyle={{ background: '#0a0f1a', border: '1px solid #00F0FF', borderRadius: '8px', color: '#F8FAFC', boxShadow: '0 4px 20px rgba(0,0,0,0.8)' }}
+              itemStyle={{ color: '#00F0FF', fontWeight: 'bold', fontSize: '11px', fontFamily: 'monospace' }}
+              labelStyle={{ color: '#94A3B8', fontSize: '11px', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '3px', marginBottom: '4px' }}
             />
             <Area name="Engine Temp" type="monotone" dataKey="temp" stroke="#3B82F6" fillOpacity={1} fill="url(#colorTemp)" />
             <Area name="Vibration G" type="monotone" dataKey="vibration" stroke="#00F0FF" fillOpacity={1} fill="url(#colorVib)" />

@@ -342,4 +342,119 @@ class SimulationService:
         
         return self.current_incident
 
+    async def inject_demand_surge(self) -> Dict[str, Any]:
+        """
+        Simulates a massive demand surge in a specific region (Chennai/WH-01).
+        Seeds 15 high-weight orders to overload the local fleet capacity, forcing
+        the Quantum Optimizer to allocate vehicles from a neighboring zone (Coimbatore/WH-02).
+        """
+        import random
+        from datetime import datetime
+        db = get_db()
+        
+        primary_wh = await db["warehouses"].find_one({"warehouseId": "WH-01"})
+        lat = primary_wh["location"]["latitude"] if primary_wh else 13.0827
+        lng = primary_wh["location"]["longitude"] if primary_wh else 80.2707
+
+        new_orders = []
+        for i in range(15):
+            oid = f"SURGE-{int(datetime.utcnow().timestamp())}-{i}"
+            o_lat = lat + (random.random() - 0.5) * 0.05
+            o_lng = lng + (random.random() - 0.5) * 0.05
+            new_orders.append({
+                "_id": oid,
+                "orderId": oid,
+                "customerName": f"Surge Location {i}",
+                "customerLocation": {"latitude": o_lat, "longitude": o_lng, "address": "Chennai Metro Region"},
+                "packageDetails": {"weight": 200.0 + random.random() * 50.0, "width": 50, "height": 50, "length": 50},
+                "priority": "High",
+                "status": "Pending",
+                "assignedVehicle": None,
+                "predictedETA": 20.0,
+                "createdAt": datetime.utcnow()
+            })
+            
+        await db["orders"].insert_many(new_orders)
+
+        await manager.broadcast({
+            "type": "INCIDENT_UPDATE",
+            "phase": "Detect",
+            "incident": {"incidentType": "Demand Surge"},
+            "log": f"🚨 [DETECT] Regional Demand Surge detected in Chennai Metro (15 heavy orders). Capacity threshold exceeded."
+        })
+        
+        await asyncio.sleep(2.0)
+        
+        await manager.broadcast({
+            "type": "INCIDENT_UPDATE",
+            "phase": "Negotiate",
+            "incident": {"incidentType": "Demand Surge"},
+            "log": f"⚙️ [NEGOTIATE] Quantum QUBO initialized. Local fleet capacity insufficient. Evaluating cross-zone dispatch penalty vs capacity penalty..."
+        })
+        
+        await asyncio.sleep(2.0)
+
+        vehicles_cursor = db["vehicles"].find({"status": {"$ne": "Breakdown"}})
+        vehicles = await vehicles_cursor.to_list(100)
+        orders_cursor = db["orders"].find({"status": "Pending"})
+        pending_orders = await orders_cursor.to_list(1000)
+        
+        solver = QuantumCVRPSolver(primary_wh, vehicles, pending_orders)
+        solution = solver.solve()
+        
+        route_sequence = solution["routeSequence"]
+        reassigned_log_msg = []
+        
+        for vid, oids in route_sequence.items():
+            if oids:
+                orders_for_v_cursor = db["orders"].find({"orderId": {"$in": oids}})
+                orders_for_v = await orders_for_v_cursor.to_list(100)
+                new_load = sum(o["packageDetails"]["weight"] for o in orders_for_v)
+                
+                target_v = next(v for v in vehicles if v["vehicleId"] == vid)
+                updated_orders = list(set(target_v.get("assignedOrders", []) + oids))
+                
+                await db["vehicles"].update_one(
+                    {"vehicleId": vid},
+                    {"$set": {
+                        "assignedOrders": updated_orders,
+                        "currentLoad": new_load + target_v.get("currentLoad", 0.0),
+                        "status": "En Route"
+                    }}
+                )
+                
+                await db["orders"].update_many(
+                    {"orderId": {"$in": oids}},
+                    {"$set": {"assignedVehicle": vid, "status": "Assigned"}}
+                )
+                
+                reassigned_log_msg.append(f"{vid} (+{len(oids)} orders)")
+                
+        await manager.broadcast({
+            "type": "INCIDENT_UPDATE",
+            "phase": "Optimize",
+            "incident": {"incidentType": "Demand Surge"},
+            "log": f"🌐 [OPTIMIZE] Cross-Zone load balancing complete. Dispatching vehicles to cover surge: {', '.join(reassigned_log_msg)}."
+        })
+        
+        await asyncio.sleep(2.0)
+        
+        await manager.broadcast({
+            "type": "INCIDENT_UPDATE",
+            "phase": "Reassign",
+            "incident": {"incidentType": "Demand Surge"},
+            "log": f"🚀 [REASSIGN] Dispatching nearest available cross-zone fleets. Syncing local waybills..."
+        })
+        
+        await asyncio.sleep(2.0)
+        
+        await manager.broadcast({
+            "type": "INCIDENT_UPDATE",
+            "phase": "Recover",
+            "incident": {"incidentType": "Demand Surge"},
+            "log": f"✅ [RECOVER] Cross-zone load balancing complete. Deliveries proceeding normally."
+        })
+        
+        return {"status": "success"}
+
 simulation_service = SimulationService()

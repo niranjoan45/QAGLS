@@ -20,6 +20,8 @@ const PHASES = [
     bg: 'bg-cyber-red/5',
     glow: 'shadow-red-glow',
     desc: 'IoT sensors flag engine shutdown. OBD fault code transmitted. GPS position locked.',
+    surgeLabel: 'Demand Surge Detected',
+    surgeDesc: 'Massive regional order spike flagged in active zone. Threshold breached.'
   },
   {
     key: 'Negotiate',
@@ -31,6 +33,8 @@ const PHASES = [
     bg: 'bg-cyber-orange/5',
     glow: '',
     desc: 'System scans 30km radius for vehicles with available payload capacity.',
+    surgeLabel: 'Scan Cross-Zone Capacity',
+    surgeDesc: 'System checks neighboring hubs for idle vehicles to absorb overflow.'
   },
   {
     key: 'Optimize',
@@ -42,6 +46,8 @@ const PHASES = [
     bg: 'bg-cyber-cyan/5',
     glow: 'shadow-cyan-glow',
     desc: 'QUBO/QAOA matrix recalculates all routes in seconds across candidate fleet.',
+    surgeLabel: 'Quantum Load Balancing',
+    surgeDesc: 'QUBO recalculates fleet assignment based on strict capacity thresholds.'
   },
   {
     key: 'Reassign',
@@ -53,6 +59,8 @@ const PHASES = [
     bg: 'bg-cyber-purple/5',
     glow: '',
     desc: 'Cargo waybills automatically dispatched to nearest available carriers.',
+    surgeLabel: 'Cross-Zone Dispatch',
+    surgeDesc: 'Neighboring vehicles immediately dispatched to handle the regional overflow.'
   },
   {
     key: 'Recover',
@@ -64,6 +72,8 @@ const PHASES = [
     bg: 'bg-cyber-emerald/5',
     glow: 'shadow-emerald-glow',
     desc: 'Fleet routing fully operational. Zero manual intervention required.',
+    surgeLabel: 'Network Stabilized',
+    surgeDesc: 'Surge absorbed successfully. Deliveries proceeding normally.'
   },
 ];
 
@@ -175,6 +185,24 @@ export const SelfHealingSimulation: React.FC = () => {
     }
   };
 
+  const triggerDemandSurge = async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/api/v1/simulation/simulate/demand-surge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        // Websocket will handle the remaining logs and phases
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 w-full max-w-[1400px] mx-auto pb-10">
       {/* HEADER */}
@@ -213,7 +241,7 @@ export const SelfHealingSimulation: React.FC = () => {
       </div>
 
       {/* INJECT CONTROLS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col gap-4">
           <span className="text-xs font-bold uppercase tracking-wider text-cyber-red flex items-center gap-1.5 border-b border-cyber-border pb-3">
             <AlertTriangle className="w-4 h-4 text-cyber-red animate-pulse" />
@@ -261,6 +289,23 @@ export const SelfHealingSimulation: React.FC = () => {
             SCAN & INJECT RANDOM FAILURE
           </button>
         </div>
+
+        <div className="glass-panel border border-cyber-border rounded-xl p-5 flex flex-col gap-4">
+          <span className="text-xs font-bold uppercase tracking-wider text-cyber-cyan flex items-center gap-1.5 border-b border-cyber-border pb-3">
+            <Zap className="w-4 h-4 text-cyber-cyan" />
+            Cross-Zone Load Balancing
+          </span>
+          <p className="text-xs text-cyber-muted leading-relaxed">
+            Trigger a massive localized demand surge. The local fleet will instantly max out its capacity, forcing the Quantum QUBO matrix to automatically allocate idle vehicles from neighboring zones to help.
+          </p>
+          <button
+            onClick={triggerDemandSurge}
+            disabled={loading || isRunning}
+            className="w-full mt-auto py-2.5 rounded-lg glass-button-cyan font-bold text-xs tracking-wider disabled:opacity-50"
+          >
+            INJECT DEMAND SURGE
+          </button>
+        </div>
       </div>
 
       {/* PIPELINE STEPPER */}
@@ -297,10 +342,12 @@ export const SelfHealingSimulation: React.FC = () => {
                     <Icon className={`w-5 h-5 shrink-0 ${isActive ? phase.color : 'text-cyber-muted'} ${isActive ? 'animate-pulse' : ''}`} />
                   )}
                   <span className={`text-[11px] font-bold ${isActive ? phase.color : isCompleted ? 'text-cyber-emerald' : 'text-cyber-muted'}`}>
-                    {phase.step}. {phase.label}
+                    {phase.step}. {activeIncidentData?.incidentType === 'Demand Surge' ? (phase.surgeLabel || phase.label) : phase.label}
                   </span>
                 </div>
-                <span className="text-[10px] text-cyber-muted leading-relaxed">{phase.desc}</span>
+                <span className="text-[10px] text-cyber-muted leading-relaxed">
+                  {activeIncidentData?.incidentType === 'Demand Surge' ? (phase.surgeDesc || phase.desc) : phase.desc}
+                </span>
               </motion.div>
             );
           })}

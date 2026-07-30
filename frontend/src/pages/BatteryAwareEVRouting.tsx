@@ -149,7 +149,11 @@ export const BatteryAwareEVRouting: React.FC = () => {
                       <LineChart data={chargeCurveData}>
                         <XAxis dataKey="min" stroke="#6B7280" style={{ fontSize: 7, fontFamily: 'monospace' }} />
                         <YAxis stroke="#6B7280" style={{ fontSize: 7, fontFamily: 'monospace' }} />
-                        <Tooltip contentStyle={{ background: 'rgba(10, 15, 26, 0.95)', border: '1px solid rgba(255,255,255,0.1)', fontSize: 8 }} />
+                        <Tooltip 
+                          contentStyle={{ background: '#0a0f1a', border: '1px solid #10B981', borderRadius: '8px', color: '#F8FAFC', boxShadow: '0 4px 20px rgba(0,0,0,0.8)', fontSize: 10 }}
+                          itemStyle={{ color: '#34D399', fontWeight: 'bold', fontFamily: 'monospace' }}
+                          labelStyle={{ color: '#94A3B8', fontWeight: 'bold', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '2px', marginBottom: '2px' }}
+                        />
                         <Line type="monotone" dataKey="soc" name="SOC %" stroke="#10B981" strokeWidth={2} dot={false} />
                       </LineChart>
                     </ResponsiveContainer>

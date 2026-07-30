@@ -19,6 +19,36 @@ class DynamicQUBOEvent(BaseModel):
     description: str = ""
     location: Optional[Dict[str, float]] = None  # {latitude, longitude}
 
+@router.get("/engine-status")
+async def get_quantum_engine_status():
+    """Returns the live status of the Quantum Machine Learning engine."""
+    try:
+        import pennylane as qml
+        from pennylane import qaoa
+        return {
+            "status": "active",
+            "engine": f"Xanadu PennyLane QML v{qml.__version__}",
+            "device": "default.qubit",
+            "differentiable": True,
+            "message": "✅ PennyLane QML is installed and running natively in your backend!"
+        }
+    except ImportError:
+        return {
+            "status": "fallback",
+            "engine": "Optimized NumPy Vectorized Statevector Simulator",
+            "device": "cpu-numpy",
+            "differentiable": False,
+            "message": "⚠️ PennyLane library not detected in Python environment. Run `pip install pennylane scipy` in your terminal!"
+        }
+    except Exception as e:
+        return {
+            "status": "error",
+            "engine": "Optimized NumPy Vectorized Statevector Simulator",
+            "device": "cpu-numpy",
+            "differentiable": False,
+            "message": f"⚠️ PennyLane error: {e}"
+        }
+
 async def get_active_logistics_data():
     db = get_db()
     # Fetch active warehouse
@@ -167,7 +197,8 @@ async def run_quantum_optimization(current_user: dict = Depends(get_current_user
         "executionTime": solution["executionTime"],
         "improvement": solution["improvement"],
         "routeSequence": route_seq,
-        "createdAt": datetime.utcnow()
+        "createdAt": datetime.utcnow(),
+        "quantumTraining": solution.get("quantumTraining")
     }
     
     await db["optimization_runs"].insert_one(run_dict)
@@ -238,7 +269,8 @@ async def run_adaptive_optimization(current_user: dict = Depends(get_current_use
             "orderCount": len(orders),
             "solverChosen": "QAOA" if use_quantum else "Classical",
             "reason": f"{len(orders)} orders — {'exceeds' if use_quantum else 'within'} classical threshold of 4"
-        }
+        },
+        "quantumTraining": solution.get("quantumTraining")
     }
     await db["optimization_runs"].insert_one(run_dict)
     return run_dict

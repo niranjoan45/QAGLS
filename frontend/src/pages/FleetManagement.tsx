@@ -77,7 +77,7 @@ export const FleetManagement: React.FC = () => {
       const lng = (80.22 + Math.random() * 0.08);
       
       const payload = {
-        vehicleId: newVehicleId,
+        vehicleId: newVehicleId.toUpperCase(),
         driverName: newDriverName,
         capacity: parseFloat(newCapacity),
         currentLoad: 0.0,
@@ -107,9 +107,16 @@ export const FleetManagement: React.FC = () => {
         setNewDriverName('');
         setNewSource('WH-01');
         setNewDestination('Madurai, Tamil Nadu');
+      } else {
+        const errData = await res.json();
+        const msg = Array.isArray(errData.detail) 
+          ? errData.detail.map((e: any) => `${e.loc.join('.')}: ${e.msg}`).join(', ')
+          : errData.detail || 'Failed to add vehicle';
+        alert(`Failed to commission asset: ${msg}`);
       }
     } catch (e) {
       console.error(e);
+      alert(`Network error: ${String(e)}`);
     }
   };
 

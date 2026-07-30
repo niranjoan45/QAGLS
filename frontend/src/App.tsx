@@ -16,6 +16,7 @@ import DisasterMode from './pages/DisasterMode';
 import BatteryAwareEVRouting from './pages/BatteryAwareEVRouting';
 import ExplainableAI from './pages/ExplainableAI';
 import CarbonCertificate from './pages/CarbonCertificate';
+import HackathonDemoModal from './components/HackathonDemoModal';
 
 // Route Guard for authenticated console sessions
 const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
@@ -26,11 +27,12 @@ const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }
 // Main Layout wrapping
 const DashboardLayout: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   return (
-    <div className="flex w-screen min-h-screen overflow-hidden bg-cyber-bg">
+    <div className="flex w-screen min-h-screen overflow-hidden bg-cyber-bg relative">
       <Sidebar />
       <main className="flex-1 h-screen overflow-y-auto px-8 py-6">
         {children}
       </main>
+      <HackathonDemoModal />
     </div>
   );
 };

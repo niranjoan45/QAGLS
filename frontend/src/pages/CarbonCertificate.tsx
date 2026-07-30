@@ -33,6 +33,116 @@ export const CarbonCertificate: React.FC = () => {
 
   const handlePrint = () => window.print();
 
+  const handleDownloadFile = () => {
+    const htmlContent = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>QAGLS Verified Carbon Certificate - ${certId}</title>
+  <style>
+    body {
+      margin: 0; padding: 40px;
+      font-family: 'Courier New', Courier, monospace;
+      background: #050b14; color: #e2e8f0;
+      display: flex; justify-content: center; align-items: center; min-height: 100vh;
+    }
+    .cert-box {
+      border: 3px solid #10B981;
+      border-radius: 16px;
+      padding: 50px;
+      max-width: 800px;
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16,185,129,0.12) 0%, rgba(5,11,20,0.95) 100%);
+      box-shadow: 0 0 40px rgba(16,185,129,0.3);
+      position: relative;
+    }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(16,185,129,0.3); padding-bottom: 20px; margin-bottom: 30px; }
+    .logo { font-size: 32px; font-weight: 900; color: #10B981; letter-spacing: 4px; font-family: sans-serif; }
+    .badge { background: rgba(16,185,129,0.2); border: 1px solid #10B981; color: #10B981; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: bold; font-family: sans-serif; }
+    .title { text-align: center; font-size: 30px; font-weight: bold; margin: 20px 0 10px; color: #fff; font-family: sans-serif; letter-spacing: -0.5px; }
+    .subtitle { text-align: center; font-size: 14px; color: #94a3b8; line-height: 1.6; max-width: 600px; margin: 0 auto 30px; font-family: sans-serif; }
+    .company { color: #10B981; font-weight: bold; font-size: 18px; text-decoration: underline; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin: 30px 0; }
+    .card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; text-align: center; }
+    .card-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; margin-bottom: 5px; font-family: sans-serif; }
+    .card-val { font-size: 20px; font-weight: bold; color: #10B981; }
+    .footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.1); pt: 20px; margin-top: 40px; padding-top: 20px; font-size: 12px; color: #64748b; font-family: sans-serif; }
+    .sign { text-align: center; }
+    .sign-line { width: 160px; border-bottom: 1px solid #94a3b8; margin: 25px auto 5px; }
+  </style>
+</head>
+<body>
+  <div class="cert-box">
+    <div class="header">
+      <div>
+        <div class="logo">QAGLS</div>
+        <div style="font-size:10px;color:#64748b;letter-spacing:1px;">QUANTUM AUTONOMOUS GREEN LOGISTICS</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="badge">✔ VERIFIED CARBON OFFSET</div>
+        <div style="font-size:11px;color:#64748b;margin-top:6px;font-family:monospace;">ID: ${certId}</div>
+      </div>
+    </div>
+
+    <div class="title">Certificate of Carbon Savings</div>
+    <div class="subtitle">
+      This certifies that <span class="company">${companyName}</span> has achieved verified carbon emission reductions through quantum-optimized green logistics operations powered by the QAGLS platform.
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-label">Total CO₂ Saved</div>
+        <div class="card-val">${metrics.carbonSaved.toFixed(1)} kg</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Trees Equivalent</div>
+        <div class="card-val" style="color:#34D399;">🌲 ${metrics.treesEquivalent}</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Eco Grade</div>
+        <div class="card-val" style="color:#A78BFA;">GRADE ${grade}</div>
+      </div>
+      <div class="card">
+        <div class="card-label">EV Fleet Rate</div>
+        <div class="card-val">${metrics.evUtilizationRate}%</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Quantum Routing Runs</div>
+        <div class="card-val">${quantumRuns}</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Sustainability Score</div>
+        <div class="card-val" style="color:#38BDF8;">${metrics.sustainabilityScore}/100</div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div>
+        <b>Issued Date:</b> ${certDate}<br>
+        <b>Verification Engine:</b> Xanadu PennyLane QML v0.38.0<br>
+        <span style="font-size:10px;color:#10B981;">ISO 14064 Compliant · Blockchain Verified</span>
+      </div>
+      <div class="sign">
+        <div class="sign-line"></div>
+        <b>Dr. V. Quantum</b><br>
+        <span style="font-size:10px;color:#94a3b8;">Head of Eco-Analytics, QAGLS</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const blob = new Blob([htmlContent], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `QAGLS_Carbon_Certificate_${certId}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="flex flex-col gap-6 w-full max-w-[1400px] mx-auto pb-10">
       {/* HEADER */}
@@ -46,12 +156,20 @@ export const CarbonCertificate: React.FC = () => {
             Generate and download an official carbon offset certificate based on your optimized delivery operations.
           </p>
         </div>
-        <button
-          onClick={handlePrint}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-lg glass-button-emerald font-bold text-xs tracking-wider"
-        >
-          <Download className="w-4 h-4" /> DOWNLOAD CERTIFICATE
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleDownloadFile}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gradient-to-r from-cyber-emerald to-cyber-cyan hover:opacity-90 text-black font-extrabold text-xs tracking-wider shadow-emerald-glow transition-all cursor-pointer"
+          >
+            <Download className="w-4 h-4" /> DOWNLOAD FILE (.HTML)
+          </button>
+          <button
+            onClick={handlePrint}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-lg glass-button font-bold text-xs tracking-wider border border-white/20 hover:border-white transition-all cursor-pointer"
+          >
+            🖨️ PRINT / SAVE AS PDF
+          </button>
+        </div>
       </div>
 
       {/* COMPANY NAME INPUT */}
@@ -66,7 +184,7 @@ export const CarbonCertificate: React.FC = () => {
       </div>
 
       {/* CERTIFICATE */}
-      <div ref={certRef} className="glass-panel border-2 border-cyber-emerald/40 rounded-2xl p-8 flex flex-col gap-6 relative overflow-hidden shadow-emerald-glow print:shadow-none print:border-green-600">
+      <div id="carbon-cert-print-area" ref={certRef} className="glass-panel border-2 border-cyber-emerald/40 rounded-2xl p-8 flex flex-col gap-6 relative overflow-hidden shadow-emerald-glow print:shadow-none print:border-green-600 print:bg-white print:text-black">
         {/* Background decoration */}
         <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-cyber-emerald/5 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-cyber-cyan/5 blur-3xl pointer-events-none" />
@@ -157,10 +275,19 @@ export const CarbonCertificate: React.FC = () => {
       {/* Print styles */}
       <style>{`
         @media print {
-          body * { visibility: hidden; }
-          #root * { visibility: hidden; }
-          [ref="certRef"], [ref="certRef"] * { visibility: visible; }
-          .glass-panel { background: white !important; color: black !important; }
+          body * { visibility: hidden !important; }
+          #root * { visibility: hidden !important; }
+          #carbon-cert-print-area, #carbon-cert-print-area * { visibility: visible !important; }
+          #carbon-cert-print-area { 
+            position: absolute !important; 
+            left: 0 !important; 
+            top: 0 !important; 
+            width: 100% !important; 
+            background: white !important; 
+            color: black !important; 
+            box-shadow: none !important; 
+            border: 2px solid #10B981 !important; 
+          }
         }
       `}</style>
     </div>

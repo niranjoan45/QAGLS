@@ -15,6 +15,9 @@ async def run_breakdown_task(vehicle_id: str):
 async def run_road_closure_task(location: Location):
     await simulation_service.inject_road_closure(location)
 
+async def run_demand_surge_task():
+    await simulation_service.inject_demand_surge()
+
 @router.post("/simulate/breakdown")
 async def simulate_breakdown(
     vehicle_id: str, 
@@ -32,6 +35,14 @@ async def simulate_road_closure(
 ) -> dict:
     background_tasks.add_task(run_road_closure_task, location)
     return {"status": "success", "message": "Simulation initiated. Road closure boundary injected."}
+
+@router.post("/simulate/demand-surge")
+async def simulate_demand_surge(
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(require_role([UserRole.ADMIN, UserRole.OPERATIONS_MANAGER, UserRole.FLEET_MANAGER]))
+) -> dict:
+    background_tasks.add_task(run_demand_surge_task)
+    return {"status": "success", "message": "Simulation initiated. Regional demand surge injected."}
 
 @router.post("/disaster-mode")
 async def toggle_disaster_mode(

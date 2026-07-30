@@ -2,6 +2,16 @@ import math
 import logging
 from typing import List, Dict, Any, Tuple
 
+# Try to import ortools, fallback if not installed yet
+try:
+    from ortools.constraint_solver import routing_enums_pb2
+    from ortools.constraint_solver import pywrapcp
+    ORTOOLS_AVAILABLE = True
+except ImportError:
+    ORTOOLS_AVAILABLE = False
+    logger = logging.getLogger("qagls.optimization.classical")
+    logger.error("ortools package not found. Please install with 'pip install ortools'")
+
 logger = logging.getLogger("qagls.optimization.classical")
 
 def calculate_distance(loc1: Dict[str, float], loc2: Dict[str, float]) -> float:
@@ -20,14 +30,14 @@ def calculate_distance(loc1: Dict[str, float], loc2: Dict[str, float]) -> float:
 class ClassicalCVRPSolver:
     def __init__(self, warehouse: Dict[str, Any], vehicles: List[Dict[str, Any]], orders: List[Dict[str, Any]], blocked_roads: List[Dict[str, float]] = None):
         self.warehouse = warehouse
-        self.vehicles = vehicles
+        # Sort vehicles by capacity descending so we use largest vehicles first if needed
+        self.vehicles = sorted(vehicles, key=lambda v: v.get("capacity", 0), reverse=True)
         self.orders = orders
         self.blocked_roads = blocked_roads or []
 
     def is_route_blocked(self, loc1: Dict[str, float], loc2: Dict[str, float]) -> bool:
-        # Check if the path between loc1 and loc2 intersects any blocked road zones (within 1km)
+        # Check if the path between loc1 and loc2 intersects any blocked road zones (within 1.5km)
         for block in self.blocked_roads:
-            # Check midpoint
             midpoint = {
                 "latitude": (loc1["latitude"] + loc2["latitude"]) / 2,
                 "longitude": (loc1["longitude"] + loc2["longitude"]) / 2
@@ -38,148 +48,142 @@ class ClassicalCVRPSolver:
 
     def solve(self) -> Dict[str, Any]:
         """
-        Runs the Clarke-Wright Savings Heuristic for CVRP.
+        Runs Google OR-Tools CVRP solver.
         Returns:
             - routeSequence: Dict[vehicleId, List[orderId]]
             - distance: float (total distance in km)
-            - fuel: float (total fuel in liters, assumed 0.15L per km for standard, 0.0 for EV)
-            - carbon: float (total CO2 in kg, assumed 0.26kg per L of fuel, EV has 0)
+            - fuel: float (total fuel in liters)
+            - carbon: float (total CO2 in kg)
         """
         if not self.orders or not self.vehicles:
-            return {
-                "routeSequence": {},
-                "distance": 0.0,
-                "fuel": 0.0,
-                "carbon": 0.0
-            }
+            return {"routeSequence": {}, "distance": 0.0, "fuel": 0.0, "carbon": 0.0}
 
-        depot = self.warehouse["location"]
+        if not ORTOOLS_AVAILABLE:
+            logger.error("OR-Tools is not available. Returning empty response.")
+            return {"routeSequence": {}, "distance": 0.0, "fuel": 0.0, "carbon": 0.0}
+
+        # Setup locations (Node 0 is depot, 1..N are orders)
+        locations = [self.warehouse["location"]]
+        demands = [0] # Depot has 0 demand
+        order_ids = []
         
-        # Sort orders: Emergency priority first, then High, Medium, Low
-        priority_map = {"Emergency": 4, "High": 3, "Medium": 2, "Low": 1}
-        sorted_orders = sorted(
-            self.orders, 
-            key=lambda x: priority_map.get(x.get("priority", "Medium"), 2), 
-            reverse=True
+        for order in self.orders:
+            locations.append(order["customerLocation"])
+            demands.append(int(order["packageDetails"]["weight"]))
+            order_ids.append(order["orderId"])
+            
+        num_vehicles = len(self.vehicles)
+        vehicle_capacities = [int(v["capacity"]) for v in self.vehicles]
+        
+        # Create Data Model
+        data = {}
+        data['distance_matrix'] = []
+        for i in range(len(locations)):
+            row = []
+            for j in range(len(locations)):
+                if i == j:
+                    row.append(0)
+                else:
+                    dist = calculate_distance(locations[i], locations[j])
+                    # Apply blockage penalty (artificially increase distance by huge amount)
+                    if self.is_route_blocked(locations[i], locations[j]):
+                        dist += 999999
+                    # Multiply by 100 to cast to integer for OR-Tools (representing 10m increments)
+                    row.append(int(dist * 100))
+            data['distance_matrix'].append(row)
+
+        data['demands'] = demands
+        data['vehicle_capacities'] = vehicle_capacities
+        data['num_vehicles'] = num_vehicles
+        data['depot'] = 0
+
+        # Create Routing Index Manager and Routing Model
+        manager = pywrapcp.RoutingIndexManager(len(data['distance_matrix']), data['num_vehicles'], data['depot'])
+        routing = pywrapcp.RoutingModel(manager)
+
+        # Distance callback
+        def distance_callback(from_index, to_index):
+            from_node = manager.IndexToNode(from_index)
+            to_node = manager.IndexToNode(to_index)
+            return data['distance_matrix'][from_node][to_node]
+
+        transit_callback_index = routing.RegisterTransitCallback(distance_callback)
+        routing.SetArcCostEvaluatorOfAllVehicles(transit_callback_index)
+
+        # Demand callback
+        def demand_callback(from_index):
+            from_node = manager.IndexToNode(from_index)
+            return data['demands'][from_node]
+
+        demand_callback_index = routing.RegisterUnaryTransitCallback(demand_callback)
+        
+        # Add Capacity constraint
+        routing.AddDimensionWithVehicleCapacity(
+            demand_callback_index,
+            0,  # null capacity slack
+            data['vehicle_capacities'],  # vehicle maximum capacities
+            True,  # start cumul to zero
+            'Capacity'
         )
         
-        order_dict = {o["orderId"]: o for o in sorted_orders}
-        order_ids = list(order_dict.keys())
-        n = len(order_ids)
+        # Set first solution heuristic
+        search_parameters = pywrapcp.DefaultRoutingSearchParameters()
+        search_parameters.first_solution_strategy = (
+            routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+        )
+        search_parameters.local_search_metaheuristic = (
+            routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+        )
+        search_parameters.time_limit.FromSeconds(2) # 2 second time limit for fast real-time solving
 
-        # 1. Start with single-customer routes for all orders: Depot -> Customer -> Depot
-        routes = {oid: [oid] for oid in order_ids}
-        
-        # 2. Calculate savings for all pairs
-        savings = []
-        for i in range(n):
-            for j in range(i + 1, n):
-                id_i, id_j = order_ids[i], order_ids[j]
-                loc_i = order_dict[id_i]["customerLocation"]
-                loc_j = order_dict[id_j]["customerLocation"]
-                
-                # Check blockages
-                if self.is_route_blocked(loc_i, loc_j) or self.is_route_blocked(depot, loc_i) or self.is_route_blocked(depot, loc_j):
-                    continue
+        # Solve
+        solution = routing.SolveWithParameters(search_parameters)
 
-                d_depot_i = calculate_distance(depot, loc_i)
-                d_depot_j = calculate_distance(depot, loc_j)
-                d_i_j = calculate_distance(loc_i, loc_j)
-                
-                saving_val = d_depot_i + d_depot_j - d_i_j
-                savings.append((saving_val, id_i, id_j))
-                
-        # Sort savings in descending order
-        savings.sort(key=lambda x: x[0], reverse=True)
-        
-        # Helper to find route containing order
-        def find_route(order_id: str) -> str:
-            for rid, r_orders in routes.items():
-                if order_id in r_orders:
-                    return rid
-            return None
+        if not solution:
+            logger.warning("OR-Tools found no solution!")
+            return {"routeSequence": {}, "distance": 0.0, "fuel": 0.0, "carbon": 0.0}
 
-        # 3. Merge routes based on savings and capacity limits
-        # Find max capacity across all vehicles to monitor threshold
-        max_vehicle_capacity = max(v["capacity"] for v in self.vehicles)
-        
-        for saving, id_i, id_j in savings:
-            r_i_id = find_route(id_i)
-            r_j_id = find_route(id_j)
-            
-            if r_i_id and r_j_id and r_i_id != r_j_id:
-                r_i = routes[r_i_id]
-                r_j = routes[r_j_id]
-                
-                # Verify that elements are at the boundaries
-                is_i_end = r_i[-1] == id_i or r_i[0] == id_i
-                is_j_start = r_j[0] == id_j or r_j[-1] == id_j
-                
-                if is_i_end and is_j_start:
-                    # Calculate merged route load
-                    merged_load = sum(order_dict[oid]["packageDetails"]["weight"] for oid in (r_i + r_j))
-                    if merged_load <= max_vehicle_capacity:
-                        # Perform merge
-                        if r_i[-1] == id_i:
-                            if r_j[0] == id_j:
-                                new_route = r_i + r_j
-                            else:
-                                new_route = r_i + list(reversed(r_j))
-                        else:
-                            if r_j[-1] == id_j:
-                                new_route = r_j + r_i
-                            else:
-                                new_route = list(reversed(r_i)) + r_j
-                                
-                        routes[r_i_id] = new_route
-                        routes.pop(r_j_id)
-
-        # 4. Assign routes to vehicles (sorted by capacity descending)
-        sorted_vehicles = sorted(self.vehicles, key=lambda v: v["capacity"], reverse=True)
-        route_list = list(routes.values())
-        
+        # Process Solution
         assignments = {}
         total_distance = 0.0
         total_fuel = 0.0
         total_carbon = 0.0
-        
-        # Sort routes by load descending to match higher capacity vehicles
-        route_list.sort(key=lambda r: sum(order_dict[oid]["packageDetails"]["weight"] for oid in r), reverse=True)
-        
-        for idx, route in enumerate(route_list):
-            if idx < len(sorted_vehicles):
-                vehicle = sorted_vehicles[idx]
-                vid = vehicle["vehicleId"]
+
+        for vehicle_id in range(data['num_vehicles']):
+            index = routing.Start(vehicle_id)
+            route = []
+            route_dist = 0.0
+            
+            while not routing.IsEnd(index):
+                node_index = manager.IndexToNode(index)
+                if node_index != 0: # Exclude depot from the sequence list
+                    route.append(order_ids[node_index - 1])
+                
+                previous_index = index
+                index = solution.Value(routing.NextVar(index))
+                
+                # Add real distance in km (not the x100 int metric)
+                prev_node = manager.IndexToNode(previous_index)
+                curr_node = manager.IndexToNode(index)
+                
+                # Ignore the blocked penalty in the final metric report
+                real_dist = calculate_distance(locations[prev_node], locations[curr_node])
+                route_dist += real_dist
+
+            if len(route) > 0:
+                v_data = self.vehicles[vehicle_id]
+                vid = v_data["vehicleId"]
                 assignments[vid] = route
-                
-                # Calculate route metrics
-                route_dist = 0.0
-                curr_loc = depot
-                
-                for oid in route:
-                    dest = order_dict[oid]["customerLocation"]
-                    route_dist += calculate_distance(curr_loc, dest)
-                    curr_loc = dest
-                # Return to depot
-                route_dist += calculate_distance(curr_loc, depot)
                 
                 total_distance += route_dist
                 
                 # Sustainability Calculations
-                if vehicle.get("isEV", True):
-                    # EV consumes no diesel, no carbon emissions
-                    pass
-                else:
-                    # Standard combustion truck
-                    # Assume 0.15 Liters/km, 2.68 kg CO2 per liter of diesel
-                    fuel_consumed = route_dist * 0.15
-                    carbon_emitted = fuel_consumed * 2.68
+                if not v_data.get("isEV", True):
+                    fuel_consumed = route_dist * 0.15 # 0.15 L/km
+                    carbon_emitted = fuel_consumed * 2.68 # 2.68 kg CO2/L
                     total_fuel += fuel_consumed
                     total_carbon += carbon_emitted
-            else:
-                # Unassigned orders due to vehicle shortage
-                logger.warning(f"Insufficient vehicles. Route {route} is unassigned.")
-                
+
         return {
             "routeSequence": assignments,
             "distance": round(total_distance, 2),

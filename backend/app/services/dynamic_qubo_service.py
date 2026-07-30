@@ -119,7 +119,8 @@ class DynamicQUBOService:
                 "severity": severity,
                 "description": description,
                 "location": location
-            }
+            },
+            "quantumTraining": solution.get("quantumTraining")
         }
         await db["optimization_runs"].insert_one(run_doc)
 

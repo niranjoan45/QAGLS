@@ -163,6 +163,9 @@ class OptimizationRunResponse(OptimizationRunCreate):
     id: str = Field(alias="_id")
     runId: str
     createdAt: datetime
+    quantumTraining: Optional[Dict[str, Any]] = None
+    adaptiveDecision: Optional[Dict[str, Any]] = None
+    triggerEvent: Optional[Dict[str, Any]] = None
 
     class Config:
         populate_by_name = True
