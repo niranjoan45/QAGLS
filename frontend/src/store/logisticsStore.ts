@@ -146,8 +146,8 @@ interface LogisticsState {
   setDisasterMode: (active: boolean) => void;
 }
 
-const API_BASE = "/api/v1";
-const WS_URL = `ws://${window.location.host}/ws`;
+const API_BASE = import.meta.env.VITE_API_URL ? `https://${import.meta.env.VITE_API_URL}/api/v1` : "/api/v1";
+const WS_URL = import.meta.env.VITE_API_URL ? `wss://${import.meta.env.VITE_API_URL}/ws` : `ws://${window.location.host}/ws`;
 
 export const useLogisticsStore = create<LogisticsState>((set, get) => ({
   orders: [],

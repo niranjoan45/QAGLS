@@ -2,17 +2,18 @@ import math
 import logging
 from typing import List, Dict, Any, Tuple
 
-# Try to import ortools, fallback if not installed yet
+logger = logging.getLogger("qagls.optimization.classical")
+
 try:
+    import os, sys
+    os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
     from ortools.constraint_solver import routing_enums_pb2
     from ortools.constraint_solver import pywrapcp
     ORTOOLS_AVAILABLE = True
-except ImportError:
+    logger.info("OR-Tools loaded successfully.")
+except Exception as e:
     ORTOOLS_AVAILABLE = False
-    logger = logging.getLogger("qagls.optimization.classical")
-    logger.error("ortools package not found. Please install with 'pip install ortools'")
-
-logger = logging.getLogger("qagls.optimization.classical")
+    logger.warning(f"OR-Tools not available ({e}). Classical solver will use Clarke-Wright heuristic fallback.")
 
 def calculate_distance(loc1: Dict[str, float], loc2: Dict[str, float]) -> float:
     # Haversine formula to get actual distance in km between two GPS coordinates
@@ -59,8 +60,8 @@ class ClassicalCVRPSolver:
             return {"routeSequence": {}, "distance": 0.0, "fuel": 0.0, "carbon": 0.0}
 
         if not ORTOOLS_AVAILABLE:
-            logger.error("OR-Tools is not available. Returning empty response.")
-            return {"routeSequence": {}, "distance": 0.0, "fuel": 0.0, "carbon": 0.0}
+            logger.warning("OR-Tools unavailable. Using Clarke-Wright savings heuristic fallback.")
+            return self._clarke_wright_solve()
 
         # Setup locations (Node 0 is depot, 1..N are orders)
         locations = [self.warehouse["location"]]
@@ -190,3 +191,60 @@ class ClassicalCVRPSolver:
             "fuel": round(total_fuel, 2),
             "carbon": round(total_carbon, 2)
         }
+
+    def _clarke_wright_solve(self) -> Dict[str, Any]:
+        """Clarke-Wright Savings heuristic fallback when OR-Tools is unavailable."""
+        depot = self.warehouse["location"]
+        priority_map = {"Emergency": 4, "High": 3, "Medium": 2, "Low": 1}
+        sorted_orders = sorted(self.orders, key=lambda x: priority_map.get(x.get("priority", "Medium"), 2), reverse=True)
+        order_dict = {o["orderId"]: o for o in sorted_orders}
+        order_ids = list(order_dict.keys())
+        routes = {oid: [oid] for oid in order_ids}
+
+        savings = []
+        for i in range(len(order_ids)):
+            for j in range(i + 1, len(order_ids)):
+                id_i, id_j = order_ids[i], order_ids[j]
+                loc_i = order_dict[id_i]["customerLocation"]
+                loc_j = order_dict[id_j]["customerLocation"]
+                saving = calculate_distance(depot, loc_i) + calculate_distance(depot, loc_j) - calculate_distance(loc_i, loc_j)
+                savings.append((saving, id_i, id_j))
+        savings.sort(key=lambda x: x[0], reverse=True)
+
+        def find_route(oid):
+            for rid, r in routes.items():
+                if oid in r: return rid
+            return None
+
+        max_cap = max(v["capacity"] for v in self.vehicles)
+        for _, id_i, id_j in savings:
+            r_i_id, r_j_id = find_route(id_i), find_route(id_j)
+            if r_i_id and r_j_id and r_i_id != r_j_id:
+                r_i, r_j = routes[r_i_id], routes[r_j_id]
+                merged_load = sum(order_dict[o]["packageDetails"]["weight"] for o in r_i + r_j)
+                if merged_load <= max_cap and (r_i[-1] == id_i or r_i[0] == id_i) and (r_j[0] == id_j or r_j[-1] == id_j):
+                    routes[r_i_id] = r_i + r_j
+                    routes.pop(r_j_id)
+
+        sorted_vehicles = sorted(self.vehicles, key=lambda v: v["capacity"], reverse=True)
+        route_list = sorted(routes.values(), key=lambda r: sum(order_dict[o]["packageDetails"]["weight"] for o in r), reverse=True)
+        assignments, total_distance, total_fuel, total_carbon = {}, 0.0, 0.0, 0.0
+
+        for idx, route in enumerate(route_list):
+            if idx >= len(sorted_vehicles): break
+            vehicle = sorted_vehicles[idx]
+            vid = vehicle["vehicleId"]
+            assignments[vid] = route
+            curr, route_dist = depot, 0.0
+            for oid in route:
+                dest = order_dict[oid]["customerLocation"]
+                route_dist += calculate_distance(curr, dest)
+                curr = dest
+            route_dist += calculate_distance(curr, depot)
+            total_distance += route_dist
+            if not vehicle.get("isEV", True):
+                fuel = route_dist * 0.15
+                total_fuel += fuel
+                total_carbon += fuel * 2.68
+
+        return {"routeSequence": assignments, "distance": round(total_distance, 2), "fuel": round(total_fuel, 2), "carbon": round(total_carbon, 2)}
