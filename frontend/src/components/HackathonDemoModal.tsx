@@ -175,7 +175,7 @@ export const HackathonDemoModal: React.FC = () => {
                       INJECTING SEVERE ROAD CLOSURE & CYCLONE ALERT (SEVERITY: 92%)
                     </h4>
                     <p className="text-xs text-cyber-muted max-w-xl font-mono">
-                      Target: Highway 4 (Palani ➔ Chennai corridor). Generating dynamic QUBO penalty matrix with constraint penalty $P_{ij} = 250.0$.
+                      Target: Highway 4 (Palani ➔ Chennai corridor). Generating dynamic QUBO penalty matrix with constraint penalty P=250.0.
                     </p>
                   </div>
                 )}

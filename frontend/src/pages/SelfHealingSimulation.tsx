@@ -461,7 +461,7 @@ export const SelfHealingSimulation: React.FC = () => {
                       </div>
                     )}
                   </div>
-                ) : rescuers.map(rv => (
+                ) : rescuers.map((rv: any) => (
                   <div key={rv.vehicleId} className="p-4 rounded-xl border border-cyber-emerald/40 bg-cyber-emerald/5 flex flex-col gap-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-cyber-emerald font-mono">{rv.vehicleId}</span>
